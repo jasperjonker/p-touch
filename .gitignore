@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+vendor/
+.venv/
+printer-serial.txt
+71-brother-pt-p950nw.rules
+local.ptouch.Labels.desktop
