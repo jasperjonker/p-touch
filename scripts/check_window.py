@@ -1,8 +1,8 @@
 """Exercise a temporary design library with a simulated printer. Never submit a job."""
 import tempfile
 from pathlib import Path
-import studio
-from studio import Gtk, WebKit, GLib
+from ptouch import studio
+from ptouch.studio import Gtk, WebKit, GLib
 studio.submit = lambda *_: (_ for _ in ()).throw(AssertionError("Printing disabled"))
 studio.status = lambda: dict(width=9, media="Laminated", ink="Black", tape="Yellow", fg="#111111", bg="#ffdf30", power="AC power", error="")
 studio.spool = lambda *, stdin: print("Mock batch bytes", len(stdin.read()), flush=True)

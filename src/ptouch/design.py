@@ -1,16 +1,13 @@
 """Compose the preview and the USB raster from the same monochrome pixels."""
 import base64
 import io
-from pathlib import Path
-import sys
 from typing import NamedTuple
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
-from printer import DPM, TAPE, FEED
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor"))
 import barcode
 import segno
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
+
+from .printer import DPM, TAPE, FEED
 
 
 def png(image):

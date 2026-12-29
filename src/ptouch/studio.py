@@ -1,4 +1,5 @@
 """Offline GTK/WebKit window. File selection and print confirmation stay native."""
+from importlib.resources import files
 import json
 import os
 from pathlib import Path
@@ -10,11 +11,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gtk, WebKit, GLib
 from PIL import Image, ImageOps
-from design import compose, png
-from printer import status, submit, spool, supports_high_res, TAPE, DPM
-from numbering import Sequence
+from .design import compose, png
+from .printer import status, submit, spool, supports_high_res, TAPE, DPM
+from .numbering import Sequence
 
-ROOT = Path(__file__).resolve().parent
+ASSETS = files("ptouch").joinpath("assets")
 DATA = Path(GLib.get_user_data_dir()) / "ptouch-labels"
 
 
@@ -50,9 +51,9 @@ class Studio:
         self.view.connect("context-menu", lambda *_: True)
         self.view.connect("decide-policy", self.policy)
         self.view.get_settings().set_enable_developer_extras(False)
-        html = (ROOT/"studio.html").read_text()
+        html = (ASSETS / "studio.html").read_text(encoding="utf-8")
         for name in ("studio.css", "studio.js"):
-            html = html.replace("/*"+name+"*/", (ROOT/name).read_text())
+            html = html.replace("/*"+name+"*/", (ASSETS / name).read_text(encoding="utf-8"))
         self.view.load_html(html, "about:blank")
         self.window.present()
 

@@ -5,3 +5,6 @@ vendor/
 printer-serial.txt
 71-brother-pt-p950nw.rules
 local.ptouch.Labels.desktop
+dist/
+build/
+*.egg-info/

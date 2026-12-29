@@ -1,7 +1,7 @@
 import unittest
 from PIL import Image, ImageOps
-from design import compose, dots, tile_for
-from printer import TAPE, FEED, decode, raster
+from ptouch.design import compose, dots, tile_for
+from ptouch.printer import TAPE, FEED, decode, raster
 
 CODES = {"qr":"BBX-1", "code39":"BBX-1", "code128":"BBX-1", "ean13":"4006381333931",
          "ean8":"96385074", "upca":"036000291452"}

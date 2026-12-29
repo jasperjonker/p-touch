@@ -2,15 +2,29 @@
 
 A local GTK label editor for a Brother PT-P950NW connected by USB. Compose text, images and barcodes, preview the installed tape colors and print numbered batches through CUPS.
 
-## Run on Fedora
+## Quick start
 
-The app uses the system Python and GTK bindings. On Fedora Workstation, install the dependencies and run from this checkout.
+From the repository root, launch the editor with [uv](https://docs.astral.sh/uv/).
 
 ```sh
-sudo dnf install cups cups-client gtk4 webkitgtk6.0 python3-gobject python3-pillow python3-pip liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts google-noto-sans-vf-fonts
-/usr/bin/python3 -m pip install --target vendor -r requirements.txt
-./labels.py
+uv run ptouch
 ```
+
+The first run creates a virtual environment, installs the package and resolves Python dependencies from `uv.lock`. The checkout selects Python 3.13. The package also exposes `uv run p-touch` and `uv run python -m ptouch`. The legacy `./labels.py` launcher forwards its arguments to uv.
+
+### Fedora prerequisites
+
+Install the native desktop libraries, fonts and build tools on Fedora Workstation before the first run. PyGObject and Pycairo build against the system libraries.
+
+```sh
+sudo dnf install cups cups-client gtk4 webkitgtk6.0 gcc pkgconf-pkg-config glib2-devel cairo-devel python3-devel liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts google-noto-sans-vf-fonts
+uv sync --locked
+uv run ptouch --help
+uv run ptouch --status
+uv run ptouch "BBX-1" --width 9 --preview label.png
+```
+
+The last command writes a PNG without accessing the printer. To print one label on the detected tape, run `uv run ptouch "BBX-1" --print`. The CLI sends the job immediately.
 
 The editor can preview designs offline. For printing, add the USB printer in Fedora Settings and check the queue with `lpstat -v`. Use the queue name `PT-P950NW` or set the environment variable `PTOUCH_QUEUE` to the matching local USB queue. The app generates Brother raster data and requires CUPS raw passthrough. See **Device access** below for automatic detection.
 
@@ -65,10 +79,18 @@ USB status requires read/write access to the Linux usblp device. Locate the prin
 SUBSYSTEM=="usbmisc", KERNEL=="lp[0-9]*", ATTRS{idVendor}=="04f9", ATTRS{idProduct}=="2086", ATTRS{serial}=="SERIAL_NUMBER", TAG+="uaccess"
 ```
 
-Run `sudo udevadm control --reload` and reconnect the printer. To restrict the editor to that same unit, save just its serial in `printer-serial.txt` in the checkout. This local file is ignored by Git. With no serial file, the editor expects one connected PT-P950NW.
+Run `sudo udevadm control --reload` and reconnect the printer. To restrict the editor to that same unit, save just its serial in `~/.config/ptouch-labels/printer-serial.txt` or set `PTOUCH_SERIAL`. The environment variable takes precedence. The config file follows `XDG_CONFIG_HOME` if set. With no selection, the editor expects one connected PT-P950NW.
 
 The installed file `/etc/udev/rules.d/71-brother-pt-p950nw.rules` grants the active local user access to the USB printer node only for the configured Brother serial number. The app checks the same serial number. After replacing the printer, both the rule and the optional serial in `printer-serial.txt` would need updating. To disable this access, an administrator can remove this specific rule, reload udev and reconnect the printer.
 
-To read status without printing, run `./labels.py --status` in this folder. The printer reports cassette type, color codes, width, power and errors. It does not provide remaining tape length in this reply. See the [Brother raster command reference](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf), especially pages 20 and 24–30.
+To read status without printing, run `uv run ptouch --status`. The printer reports cassette type, color codes, width, power and errors. It does not provide remaining tape length in this reply. See the [Brother raster command reference](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf), especially pages 20 and 24–30.
 
-This app uses the installed GTK 4, WebKitGTK 6, Pillow and Liberation fonts. The requirements file pins python-barcode and Segno. Run `/usr/bin/python3 -m unittest -v` in this directory for offline tests.
+## Test and build
+
+```sh
+uv run --locked python -m unittest -v
+uv run --locked python scripts/check_window.py
+uv build
+```
+
+The first command runs the offline unit tests. The second opens a temporary test window with simulated printer status and printing disabled. The build produces a wheel and source archive under `dist/`, including the editor assets. To install the CLI and editor as a standalone uv tool, run `uv tool install .` and launch `ptouch` from your shell.

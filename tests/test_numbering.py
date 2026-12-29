@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import patch
 
-from numbering import Sequence
-from printer import spool, DPM, FEED, supports_high_res
-from test_design import document, code, text, compose, raster
+from ptouch.numbering import Sequence
+from ptouch.printer import spool, DPM, FEED, supports_high_res
+from tests.test_design import document, code, text, compose, raster
 
 
 def numbered(start="1", end=10, step=1, before="BBX-", after=""):
@@ -33,7 +33,7 @@ class TestSequence(unittest.TestCase):
     def test_copies_and_spool(self):
         seq = Sequence(document(numbered(end=3,before="")))
         data, _ = seq.prepare(9, 2)
-        with data, patch("printer.usb_device"), patch("printer.subprocess.run") as run:
+        with data, patch("ptouch.printer.usb_device"), patch("ptouch.printer.subprocess.run") as run:
             run.return_value.returncode = 0
             run.return_value.stdout = b"ok"
             self.assertEqual(spool(stdin=data),"ok")
@@ -92,7 +92,7 @@ class TestSequence(unittest.TestCase):
 
     def test_anchor_with_manual_y(self):
         doc = dict(document(dict(numbered(), pinX="center", y=1)),layout="free",length=42)
-        from design import dots
+        from ptouch.design import dots
         for size in (8,12,15):
             doc["items"][0]["size"] = size
             _, info = compose(doc,9)

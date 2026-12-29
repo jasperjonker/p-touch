@@ -8,8 +8,9 @@ import time
 from PIL import Image, ImageOps
 
 QUEUE = os.environ.get("PTOUCH_QUEUE", "PT-P950NW")
-SERIAL_FILE = Path(__file__).with_name("printer-serial.txt")
-SERIAL = SERIAL_FILE.read_text().strip() if SERIAL_FILE.exists() else None
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ptouch-labels"
+SERIAL_FILE = CONFIG / "printer-serial.txt"
+SERIAL = os.environ.get("PTOUCH_SERIAL") or (SERIAL_FILE.read_text().strip() if SERIAL_FILE.is_file() else None)
 DPM = 360 / 25.4
 TAPE = {4: (48, 48, 264), 6: (84, 64, 256), 9: (128, 106, 235),
         12: (170, 150, 213), 18: (256, 234, 171), 24: (340, 320, 128),
@@ -61,7 +62,7 @@ def usb_device():
                 and (not SERIAL or (device / "../serial").read_text().strip() == SERIAL)):
             devices.append(Path("/dev/usb") / lp.name)
     if len(devices) > 1:
-        raise ValueError("Select one PT-P950NW using printer-serial.txt.")
+        raise ValueError("Select one PT-P950NW using PTOUCH_SERIAL.")
     if devices:
         return devices[0]
     raise ValueError("Connect the PT-P950NW by USB and turn it on.")

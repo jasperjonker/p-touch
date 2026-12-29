@@ -1,8 +1,8 @@
 """Expand a selected digit range and prepare a single, ordered Brother job."""
 from tempfile import TemporaryFile
 
-from design import compose, measure
-from printer import raster
+from .design import compose, measure
+from .printer import raster
 
 
 class Sequence:
