@@ -1,60 +1,318 @@
-"""Exercise a temporary design library with a simulated printer. Never submit a job."""
-import tempfile
+"""Exercise the packaged GTK editor with a temporary library and simulated I/O.
+
+Run on a virtual display. Set PTOUCH_SCREENSHOTS to a directory to inspect the UI.
+No USB device, CUPS queue, personal designs or file chooser are used.
+"""
+
+import json
+import os
+import time
 from pathlib import Path
-from ptouch import studio
-from ptouch.studio import Gtk, WebKit, GLib
-studio.submit = lambda *_: (_ for _ in ()).throw(AssertionError("Printing disabled"))
-studio.status = lambda: dict(width=9, media="Laminated", ink="Black", tape="Yellow", fg="#111111", bg="#ffdf30", power="AC power", error="")
-studio.spool = lambda *, stdin: print("Mock batch bytes", len(stdin.read()), flush=True)
-def capture(self, width, total, length, device, send_job, summary=""):
-    print("Mock confirmation", width, total, summary, flush=True)
-    assert total == 10 and width == 9 and "360 × 720" in summary
-    send_job()
-studio.Studio.confirm = capture
-app = Gtk.Application(application_id="local.ptouch.EditorCheck")
-tmp = tempfile.TemporaryDirectory()
-screens = Path(tempfile.mkdtemp(prefix="ptouch-check-"))
-print("Screenshots", screens, flush=True)
-studio.DATA = Path(tmp.name)
-steps = iter(["", "preset('asset')", "preset('code')", """preset('plain');$('tools').children[1].click()""",
-              """$('undo').click();doc.name='My label';save();$('library').click()""",
-              """$('close').click();changeLayout();refresh()""", """$('tools').children[2].click()""",
-              "preset('asset');$('content').value='BBX-123';$('content').dispatchEvent(new Event('input'))",
-              "preset('double')", "preset('plain');$('right').querySelector('[data-key=fit]').click()",
-              "preset('asset');$('content').setSelectionRange(4,5);$('autoNumber').click()",
-              "$('applyRange').click()", "$('lastPage').click()", "$('print').click()",
-              "$('editRange').click();$('clearRange').click()",
-              "preset('plain');doc.length=50;doc.layout='free';refresh()",
-              """document.querySelector('[data-axis=x][data-position=center]').click();document.querySelector('[data-axis=y][data-position=start]').click()""",
-              "active().value='BBX-10';active().size=15;refresh()",
-              """document.querySelector('[data-axis=y][data-position=center]').click();document.querySelector('[data-axis=x][data-position=end]').click()""",
-              "active().size=20;refresh()", "$('quality').click()" ])
-def activate(app):
-    app.ui = studio.Studio(app,dict(text="",width=None,length=0,copies=1))
-    app.ui.view.get_settings().set_enable_write_console_messages_to_stdout(True)
-    GLib.timeout_add(1500, next_step, 0)
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 
-def next_step(n):
-    code = next(steps,None)
-    if code is None:
-        print('Saved designs', [d['name'] for d in studio.json.loads((studio.DATA/'library.json').read_text())['saved']])
-        app.ui.window.close()
-        return False
-    v=app.ui.view
-    v.evaluate_javascript(code+";true",-1,None,None,None, lambda view,r: view.evaluate_javascript_finish(r))
-    GLib.timeout_add(360,check,n)
-    return False
+from gi.repository import Gio
+from PIL import Image
 
-def check(n):
-    v=app.ui.view
-    def snapshot(view,res):
-        texture=view.get_snapshot_finish(res)
-        texture.save_to_png(str(screens / f"preview-{n}.png"))
-        GLib.timeout_add(70,next_step,n+1)
-    v.evaluate_javascript("JSON.stringify([device?.width,page,result?.w,$('qualityInfo').textContent,$('print').textContent,$('numberDialog').open,doc.layout,doc.items.map(i=>[i.kind,i.value]),result?.error,$('print').disabled])",-1,None,None,None, lambda view,r: print(n,view.evaluate_javascript_finish(r).to_string(),flush=True))
-    v.get_snapshot(WebKit.SnapshotRegion.VISIBLE,WebKit.SnapshotOptions(0),None,snapshot)
-    return False
+from ptouch.cli import render
+from ptouch.printer import SubmissionUncertain
+from ptouch.studio import GLib, Gtk, Studio, WebKit
+from ptouch.templates import simple_document
 
-app.connect('activate',activate)
-GLib.timeout_add_seconds(18,app.quit)
-app.run([])
+READY = "result?.id === seq && !busy"
+PRINTER = {
+    "width": 9,
+    "media": "Laminated",
+    "ink": "Black",
+    "tape": "Yellow",
+    "fg": "#111111",
+    "bg": "#ffdf30",
+    "power": "AC power",
+    "error": "",
+}
+
+
+def wait_for(predicate, step, timeout=12):
+    """Keep the GTK loop running, and fail with the name of the stalled step."""
+    context = GLib.MainContext.default()
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        context.iteration(False)
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise TimeoutError(step)
+
+
+class WindowCheck:
+    def __init__(self, directory):
+        self.directory = directory
+        self.app = Gtk.Application(
+            application_id="local.ptouch.EditorCheck", flags=Gio.ApplicationFlags.NON_UNIQUE
+        )
+        self.app.register(None)
+        self.device = None
+        self.submit = Mock(return_value="PT-P950NW-123")
+        self.dialogs = []
+        self.open()
+
+    def status(self):
+        if not self.device:
+            raise ValueError("Connect the PT-P950NW by USB.")
+        return dict(self.device)
+
+    def open(self):
+        self.ui = Studio(
+            self.app,
+            {"text": "", "width": None, "length": 0, "copies": 1},
+            directory=self.directory,
+            read_status=self.status,
+            submit=self.submit,
+        )
+        self.ui.ask = lambda *args: self.dialogs.append(args)
+        self.view = self.ui.view
+        self.view.get_settings().set_enable_write_console_messages_to_stdout(True)
+        self.until(
+            "typeof doc !== 'undefined' && doc && " + READY, "Loading the editor", timeout=30
+        )
+        self.valid()
+
+    def js(self, code):
+        results = []
+        self.view.evaluate_javascript(
+            code, -1, None, None, None, lambda _, result: results.append(result)
+        )
+        wait_for(lambda: results, code)
+        try:
+            return self.view.evaluate_javascript_finish(results.pop()).to_string()
+        except GLib.Error as exc:
+            raise AssertionError(code) from exc
+
+    def until(self, condition, step=None, timeout=12):
+        wait_for(lambda: self.js(f"Boolean({condition})") == "true", step or condition, timeout)
+
+    def check(self, condition):
+        if self.js(f"Boolean({condition})") != "true":
+            raise AssertionError(condition)
+
+    def valid(self):
+        self.until(READY)
+        error = self.js("result.error")
+        assert not error, error
+        self.check("!$('export').disabled")
+
+    def edit(self, command):
+        self.js(command + ";true")
+        self.valid()
+
+    def snapshot(self, name):
+        if folder := os.environ.get("PTOUCH_SCREENSHOTS"):
+            path = Path(folder)
+            path.mkdir(parents=True, exist_ok=True)
+            results = []
+            self.view.get_snapshot(
+                WebKit.SnapshotRegion.VISIBLE,
+                WebKit.SnapshotOptions(0),
+                None,
+                lambda _, result: results.append(result),
+            )
+            wait_for(lambda: results, "Snapshot " + name)
+            assert self.view.get_snapshot_finish(results.pop()).save_to_png(
+                str(path / f"{name}.png")
+            )
+
+    def refresh(self, control="refresh", **changes):
+        self.device = dict(PRINTER, **changes)
+        expected = json.dumps(self.device)
+        self.js(f"$('{control}').click()")
+        self.until(f"Object.entries({expected}).every(([k,v])=>device?.[k]===v) && " + READY)
+        self.valid()
+
+    def answer(self, action, accepted):
+        wait_for(lambda: self.dialogs, f"Waiting for {action} confirmation")
+        title, details, button, callback = self.dialogs.pop(0)
+        assert button == action, title
+        callback(accepted)
+        if action == "Print":
+            self.until("!busy")
+        return title, details
+
+    def export(self, name):
+        data = json.loads(self.js("JSON.stringify({doc,width,page})"))
+        image = self.ui.preview.export(data)
+        path = self.directory / f"{name}.png"
+        dialog = Mock()
+        dialog.save_finish.return_value = Gio.File.new_for_path(str(path))
+        self.ui.export_image(dialog, None, image)
+        with Image.open(path) as result:
+            assert result.mode == "1"
+            assert result.size == (int(self.js("result.w")), int(self.js("result.h")))
+            if name == "sample":
+                expected = render("BBX-1", 9)
+                assert result.size == expected.size and result.tobytes() == expected.tobytes()
+
+    def editor(self):
+        print("Offline preview, cassette changes and fixed sizes", flush=True)
+        self.check("!device && $('print').disabled && active().fit && width===9")
+        self.check("$('cassette').textContent.includes('USB')")
+        self.snapshot("offline")
+        self.export("sample")
+        self.js("window.smallText=result.boxes[0].size; $('addQueue').click()")
+        self.refresh(width=18)
+        self.check("result.boxes[0].size>smallText && pendingQueueCount()===1")
+        self.check("$('qualityInfo').textContent.includes('720')")
+        self.edit("""const sizeField=$('right').querySelector('[data-key=size]');
+            sizeField.value=12; sizeField.dispatchEvent(new Event('input'))""")
+        self.refresh()
+        self.check("!active().fit && active().size===12")
+        self.edit("$('undo').click()")
+        self.check("active().fit")
+        self.snapshot("simple")
+        self.refresh(power="Full battery")
+        self.check("$('qualityInfo').textContent.includes('Standard')")
+        self.refresh(media="Flexible ID")
+        self.check("$('qualityInfo').textContent.includes('Standard')")
+        self.refresh()
+        self.edit("$('quality').click()")
+        self.check("$('qualityInfo').textContent.includes('Standard')")
+        self.edit("$('quality').click()")
+
+    def templates(self):
+        print("Templates, manual wrap length, save and reopen", flush=True)
+        self.js("$('templates').click()")
+        self.snapshot("templates")
+        self.js("$('closeTemplates').click()")
+        for key in (
+            "plain",
+            "double",
+            "asset",
+            "code",
+            "equipment",
+            "storage",
+            "power",
+            "panel",
+            "flag",
+            "wrap",
+        ):
+            self.edit(
+                f"$('templates').click();document.querySelector('[data-preset={key}]').click()"
+            )
+            self.export(key)
+            if key == "equipment":
+                self.js("$('trash').click()")
+                self.until(READY)
+                self.check(
+                    "result.error.includes('source') && $('print').disabled && $('addQueue').disabled"
+                )
+                self.edit("""select(1);$('right').querySelector('[data-key=linked]').click()""")
+                self.check("!active().linked && !$('content').readOnly")
+        self.check("result.w===Math.round(24*D)")
+        self.snapshot("wrap")
+        self.edit("""$('autoLength').click();
+            const lengthField=$('templateControls').querySelector('[data-key=length]');
+            lengthField.value=31;lengthField.dispatchEvent(new Event('input'));
+            $('content').value='A2';$('content').dispatchEvent(new Event('input'));
+            doc.name='Cable';$('save').click()""")
+        self.edit("preset('plain');$('library').click();$('saved').querySelector('.open').click()")
+        self.check("active().value==='A2' && result.w===Math.round(31*D)")
+        self.edit("$('autoLength').click()")
+        self.check("doc.length===0 && result.w===Math.round(24*D)")
+        self.js("$('addQueue').click()")
+
+    def queue(self):
+        print("Queue snapshots, order, cancellation, tape mismatch and receipt", flush=True)
+        self.edit(
+            "preset('flag');$('content').value='A1';$('content').dispatchEvent(new Event('input'))"
+        )
+        self.edit("""$('copies').value=2;$('content').setSelectionRange(1,2);
+            $('autoNumber').click();$('endNumber').value=3;$('applyRange').click()""")
+        self.check("!$('sequence').hidden && $('print').textContent.includes('6')")
+        self.ui.window.set_default_size(840, 710)
+        self.until("innerWidth<=900")
+        self.check(
+            "document.documentElement.scrollWidth<=innerWidth && $('print').getBoundingClientRect().right<=innerWidth"
+        )
+        self.snapshot("numbering")
+        self.js("$('addQueue').click();$('queue').click()")
+        self.check("pendingQueueCount()===8 && queueEntries[1].doc.items[0].value==='A2'")
+        self.js("""$('queueItems').querySelector('[data-action=trash]').click();
+            $('queueItems').querySelector('[data-action=down]').click()""")
+        self.check("pendingQueueCount()===7 && queueEntries[0].copies===2")
+        self.snapshot("queue")
+        self.refresh("refreshQueue", width=12)
+        self.check("$('printQueue').disabled")
+        self.refresh("refreshQueue")
+        self.js("$('printQueue').click();$('printQueue').click()")
+        title, details = self.answer("Print", False)
+        assert "7 labels" in title and "360 × 720" in details and "Auto cut" in details
+        self.check("pendingQueueCount()===7")
+        self.js("$('printQueue').click()")
+        self.device = dict(PRINTER, width=18)
+        self.answer("Print", True)
+        self.submit.assert_not_called()
+        self.check("!device && pendingQueueCount()===7 && $('printQueue').disabled")
+        self.refresh("refreshQueue")
+        self.submit.side_effect = SubmissionUncertain("Check CUPS before retrying.")
+        self.js("$('printQueue').click()")
+        self.answer("Print", True)
+        self.check("!$('uncertain').hidden && $('printQueue').disabled && pendingQueueCount()===7")
+        self.submit.assert_called_once()
+        self.submit.side_effect = None
+        self.js("$('acknowledge').click();$('printQueue').click()")
+        self.answer("Print", True)
+        assert self.submit.call_count == 2
+        self.check(
+            "pendingQueueCount()===0 && !$('queueDialog').open && $('toast').textContent.includes('123')"
+        )
+        self.edit(
+            "preset('plain');$('copies').value=1;$('copies').dispatchEvent(new Event('input'))"
+        )
+        self.js("$('addQueue').click();$('print').click()")
+        title, _ = self.answer("Print", True)
+        assert "1 label " in title and self.submit.call_count == 3
+        self.check("pendingQueueCount()===1")
+        self.submit.side_effect = SubmissionUncertain("Check CUPS before retrying.")
+        self.js("$('print').click()")
+        self.answer("Print", True)
+        self.check("$('print').disabled && $('cassette').textContent.includes('Check CUPS')")
+        self.submit.side_effect = None
+        self.refresh()
+        self.check("!$('print').disabled && pendingQueueCount()===1")
+
+    def closing(self):
+        print("Close warning, draft persistence and older designs", flush=True)
+        self.ui.window.close()
+        self.answer("Discard and close", False)
+        self.check("pendingQueueCount()===1")
+        self.js("$('content').value='Last edit';$('content').dispatchEvent(new Event('input'))")
+        self.ui.window.close()
+        self.answer("Discard and close", True)
+        self.open()
+        self.check(
+            "pendingQueueCount()===0 && active().value==='Last edit' && saved[0].name==='Cable'"
+        )
+        self.ui.window.close()
+        wait_for(lambda: not self.ui.window.get_visible(), "Closing without pending labels")
+        old = simple_document("Old label", 48)
+        old["name"] = "Original"
+        old["items"][0].pop("fit")
+        old["items"][0]["size"] = 14
+        self.ui.library.save({"draft": old, "saved": [old], "quality": False})
+        self.open()
+        self.check("!$('quality').checked && !active().fit && active().size===14")
+        self.edit(
+            "$('save').click();preset('plain');$('library').click();$('saved').querySelector('.open').click()"
+        )
+        assert json.loads(self.js("JSON.stringify(doc)")) == old
+        self.ui.window.close()
+        wait_for(lambda: not self.ui.window.get_visible(), "Closing older design")
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory(prefix="ptouch-window-") as tmp:
+        check = WindowCheck(Path(tmp))
+        check.editor()
+        check.templates()
+        check.queue()
+        check.closing()
+    print("Editor checks passed")

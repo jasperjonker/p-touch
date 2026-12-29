@@ -1,0 +1,22 @@
+{
+  "name": "ptouch-editor-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "prettier --write 'src/ptouch/assets/**/*.{js,html,css}'",
+    "check": "prettier --check 'src/ptouch/assets/**/*.{js,html,css}' && npm run lint",
+    "lint": "node scripts/lint-editor.mjs && stylelint 'src/ptouch/assets/**/*.css'"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "htmlWhitespaceSensitivity": "ignore"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "stylelint": "18.3.0",
+    "stylelint-config-recommended": "19.1.0"
+  }
+}

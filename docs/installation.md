@@ -1,0 +1,50 @@
+# Installation
+
+[Install your system packages](../README.md#1-install-the-linux-prerequisites) first. Then download or clone the [P-touch repository](https://github.com/jasperjonker/p-touch) and open a terminal in its top directory.
+
+P-touch is one Python package. Its Linux desktop libraries and fonts come from your distribution. Both installation methods below include the editor and command line tools. The first install needs internet access to fetch dependencies.
+
+## Install with uv
+
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) if needed. This creates an isolated application environment for your user account.
+
+```sh
+uv tool install .
+ptouch --version
+ptouch
+```
+
+If the shell cannot find `ptouch`, run `uv tool update-shell` and open a new terminal. You can also locate the installed commands with `uv tool dir --bin`.
+
+## Install with pip
+
+Use a virtual environment to keep the app separate from the system Python installation. Activate the environment again when opening a new shell.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+ptouch --version
+ptouch
+```
+
+## Run from source
+
+The checkout selects Python 3.13. Run `uv run --locked ptouch` to use its pinned dependencies. The command `uv run ptouch` also works. The legacy `./labels.py` launcher starts the same program through uv.
+
+The installed commands `ptouch` and `p-touch` are equivalent. You can use `python -m ptouch` when the active Python environment contains the package.
+
+## Upgrading
+
+Close the editor and finish any queued labels first. Update the source directory. Reinstall from that directory with `uv tool install --reinstall .` or run `python -m pip install --upgrade .` in the virtual environment.
+
+- **Label appearance.** New simple labels and command line output use Liberation Sans Bold with automatic fitting. Earlier command line versions used Noto Sans with different spacing. Preview a familiar label before printing a large run.
+- **Saved work.** Existing drafts and designs retain their settings. The library normally lives at `~/.local/share/ptouch-labels/library.json`. If you set `XDG_DATA_HOME`, look under `ptouch-labels` there instead. Back up the file with the editor closed.
+- **Printer access.** Printing checks the connected printer even when you specify a tape width. The default quality now follows the same rules in both interfaces. Use `--standard` to request standard resolution. [Check USB and CUPS](printing.md) if a script stops.
+- **Desktop shortcuts.** If a shortcut launches `labels.py`, it still points to the checkout. Update its path if you move the directory.
+
+## System requirements
+
+The editor uses GTK 4.10 or newer, WebKitGTK 6, PyGObject and Cairo. Building the locked Python bindings requires GLib 2.80 or newer, including the `girepository-2.0` development files. See the [PyGObject installation guide](https://pygobject.gnome.org/getting_started.html). Older distributions may lack these libraries even if a newer Python is installed.
+
+See the [tested versions and results](linux-checks.md). The [Linux checks](../.github/workflows/linux.yml) cover the target distributions listed in the README. Inspect [workflow results](https://github.com/jasperjonker/p-touch/actions/workflows/linux.yml) for the system versions and the outcome of individual runs. The checks use a simulated printer.

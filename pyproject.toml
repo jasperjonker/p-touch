@@ -24,4 +24,30 @@ Repository = "https://github.com/jasperjonker/p-touch"
 
 [tool.uv.build-backend]
 module-name = "ptouch"
-source-include = ["tests/**", "scripts/check_window.py", "labels.py"]
+source-include = [
+    "tests/**/*.py",
+    "scripts/*.py",
+    "scripts/*.mjs",
+    "docs/**/*.md",
+    "docs/**/*.png",
+    "CONTRIBUTING.md",
+    "labels.py",
+    ".python-version",
+    "uv.lock",
+    "package.json",
+    "package-lock.json",
+    ".stylelintrc.json",
+    ".github/workflows/linux.yml",
+]
+
+[dependency-groups]
+dev = ["ruff>=0.16.6,<0.17"]
+
+[tool.uv]
+default-groups = []
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I"]

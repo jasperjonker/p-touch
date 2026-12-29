@@ -1,0 +1,325 @@
+// Control names and choices come from the editor. Escape editable values
+// before inserting them in markup, including data restored from the library.
+function field(label, control) {
+  return `<label class="field"><span>${label}</span>${control}</label>`;
+}
+function num(obj, key, label, min, max, step = 0.1) {
+  return field(
+    label,
+    `<input type="number" data-key="${key}" min="${min}" max="${max}"
+    step="${step}" value="${escapeHTML(obj[key])}">`,
+  );
+}
+function option(value, label, selected) {
+  return `<option value="${value}" ${selected ? "selected" : ""}>${label}</option>`;
+}
+function dropdown(obj, key, label, options) {
+  const choices = Object.entries(options).map(([value, title]) =>
+    option(value, title, String(obj[key]) === value),
+  );
+  return field(label, `<select data-key="${key}">${choices.join("")}</select>`);
+}
+function check(obj, key, label) {
+  return `<label class="check"><input type="checkbox" data-key="${key}"
+    ${obj[key] ? "checked" : ""}>${label}</label>`;
+}
+function group(obj, key, options) {
+  const buttons = Object.entries(options).map(
+    ([value, title]) =>
+      `<button data-key="${key}" data-choice="${value}" aria-pressed="${obj[key] === value}">${title}</button>`,
+  );
+  return `<div class="segments">${buttons.join("")}</div>`;
+}
+const grid = (...fields) => `<div class="grid">${fields.join("")}</div>`;
+function advanced(id, title, body) {
+  const open = $(id)?.open ? "open" : "";
+  return `<details id="${id}" ${open}><summary>${title}</summary>${body}</details>`;
+}
+function bind(root, model) {
+  for (const el of root.querySelectorAll("[data-key]")) {
+    const k = el.dataset.key;
+    const obj = k === "length" ? doc : model;
+    const button = el.tagName === "BUTTON",
+      numeric = el.type === "number";
+    const autoLength = k === "length" && !doc.template;
+    const update = () => {
+      let val = button ? el.dataset.choice : el.type === "checkbox" ? el.checked : el.value;
+      if (button && el.hasAttribute("data-style")) val = !obj[k];
+      if (numeric) {
+        if (autoLength && val === "" && !el.validity.badInput) val = 0;
+        if (val === "" || !Number.isFinite(+val) || +val < +el.min || +val > +el.max) return;
+        val = +val;
+        if (k === "module" || k === "count") val = Math.round(val);
+      }
+      if (k === "rotation") val = +val;
+      const manualSize = k === "size" && obj.kind === "text" && obj.fit;
+      if (obj[k] === val && !manualSize && !(k === "x" && obj.pinX) && !(k === "y" && obj.pinY))
+        return;
+      snapshot(numeric || el.id === "content" ? chosen + k : "");
+      if (k === "layout" && val === "free") changeLayout();
+      if (k === "x" || k === "y") manual(obj, k, val);
+      else obj[k] = val;
+      if (k === "fit" && !val && result?.boxes?.[chosen]?.size)
+        obj.size = result.boxes[chosen].size;
+      if (manualSize) {
+        obj.fit = false;
+        root.querySelector('[data-key="fit"]').checked = false;
+      }
+      if (button || el.type === "checkbox" || el.tagName === "SELECT") {
+        const restore = el === document.activeElement;
+        refresh();
+        if (restore) {
+          const matching = Array.from(root.querySelectorAll("[data-key]")).find(
+            (node) => node.dataset.key === k && node.dataset.choice === el.dataset.choice,
+          );
+          matching?.focus({ preventScroll: true });
+        }
+      } else {
+        render();
+        layers();
+      }
+    };
+    el[button ? "onclick" : "oninput"] = update;
+    if (numeric)
+      el.onchange = () => {
+        if (el.validity.badInput || el.validity.rangeUnderflow || el.validity.rangeOverflow)
+          message("Enter a value from " + el.min + " to " + el.max + ".");
+        el.value = autoLength && !obj[k] ? "" : obj[k];
+        dimensions();
+      };
+  }
+}
+function settings() {
+  const choices = [
+    option("auto", "Auto · " + mm(rooms[device?.width] ? device.width : width), auto),
+    ...widths.map((v) => option(v, mm(v), !auto && width === v)),
+  ];
+  const tape = field("Tape width", `<select id="tape">${choices.join("")}</select>`);
+  const row = doc.layout === "row";
+  const rest = doc.template
+    ? '<div class="templateTag">' + templates[doc.template.kind][0] + "</div>"
+    : num(doc, "length", "Length (mm)", 0, 500, 1) +
+      dropdown(doc, "layout", "Layout", { row: "Auto row", free: "Free position" });
+  const options = doc.template
+    ? ""
+    : advanced(
+        "labelOptions",
+        "Margins and border",
+        '<div class="fields">' +
+          num(doc, "margin", "Margins (mm)", 0, 40, 0.5) +
+          (row
+            ? num(doc, "gap", "Gap (mm)", 0, 50, 0.5) +
+              dropdown(doc, "align", "Row position", {
+                start: "Left",
+                center: "Center",
+                end: "Right",
+              })
+            : "") +
+          "</div>" +
+          check(doc, "border", "Print a border"),
+      );
+  $("settings").innerHTML = '<div class="fields">' + tape + rest + "</div>" + options;
+  const length = $("settings").querySelector('[data-key="length"]');
+  if (length) {
+    length.placeholder = "Auto";
+    length.title = "Clear this field for automatic length";
+    if (!doc.length) length.value = "";
+  }
+  $("tape").onchange = (e) => {
+    auto = e.target.value === "auto";
+    width = auto ? (rooms[device?.width] ? device.width : width) : +e.target.value;
+    refresh();
+  };
+  bind($("settings"), doc);
+}
+function displayedValue(item) {
+  const source = item.linked ? textSource(item) : item;
+  return source?.numbering ? seriesValue(source.numbering, page) : item.value;
+}
+function positionControls(item) {
+  const row = doc.layout === "row";
+  const h = row ? doc.align : item.pinX,
+    v = row ? item.vertical : item.pinY;
+  const buttons = (axis, choice, labels) => {
+    const controls = labels.map((label, index) => {
+      const position = ["start", "center", "end"][index];
+      return `<button data-axis="${axis}" data-position="${position}"
+        aria-pressed="${position === choice}">${label}</button>`;
+    });
+    return `<div class="segments">${controls.join("")}</div>`;
+  };
+  return (
+    '<div class="position"><span>' +
+    (row && doc.items.length > 1 ? "Whole row" : "Horizontal") +
+    "</span>" +
+    buttons("x", h, ["Left", "Center", "Right"]) +
+    "<span>Vertical</span>" +
+    buttons("y", v, ["Top", "Middle", "Bottom"]) +
+    (row ? "" : grid(num(item, "x", "X · mm", -500, 500), num(item, "y", "Y · mm", -200, 200))) +
+    "</div>"
+  );
+}
+function alignObject(axis, value) {
+  const item = active();
+  snapshot();
+  if (doc.layout === "row") {
+    if (axis === "x") doc.align = value;
+    else item.vertical = value;
+  } else item[axis === "x" ? "pinX" : "pinY"] = value;
+  refresh();
+}
+function coordinates(axis) {
+  const b = result?.boxes?.[chosen];
+  if (!b) return active()[axis];
+  return r2((axis === "x" ? b.x - result.left : b.y - result.top) / D);
+}
+function manual(item, axis, value) {
+  delete item[axis === "x" ? "pinX" : "pinY"];
+  item[axis] = value;
+  for (const button of $("right").querySelectorAll('[data-axis="' + axis + '"]')) {
+    button.setAttribute("aria-pressed", "false");
+  }
+}
+
+function textControls(i) {
+  const styles = [
+    ["bold", "Bold", "<b>B</b>"],
+    ["italic", "Italic", "<i>I</i>"],
+    ["underline", "Underline", "<u>U</u>"],
+  ];
+  return (
+    grid(
+      dropdown(i, "font", "Font", { Sans: "Sans", Mono: "Mono", Serif: "Serif" }),
+      num(i, "size", "Size (pt)", 1, 120, 0.5),
+    ) +
+    check(i, "fit", "Fit text to tape") +
+    '<div class="segments styles">' +
+    styles
+      .map(
+        ([key, label, glyph]) =>
+          `<button data-key="${key}" data-style title="${label}" aria-label="${label}"
+        aria-pressed="${!!i[key]}">${glyph}</button>`,
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function inspector() {
+  const i = active(),
+    root = $("right");
+  if (!i) {
+    root.innerHTML =
+      '<h2>Label</h2><p class="muted">Select an object on the label or insert a new one.</p>';
+    return;
+  }
+  const t = doc.template;
+  const heading = t ? templates[t.kind][0] : kinds[i.kind];
+  const roles = { serial: "Serial number", deviceName: "Device name", serialQR: "QR data" };
+  const label =
+    roles[i.role] ||
+    (t?.kind === "panel"
+      ? "First port"
+      : t
+        ? "Cable ID"
+        : i.kind === "text"
+          ? "Label text"
+          : "Code content");
+  let view = '<div class="row title">' + icon(i.kind) + "<h2>" + heading + "</h2></div>";
+  if (["text", "barcode", "qr"].includes(i.kind)) {
+    view += field(
+      label,
+      '<textarea id="content" data-key="value" maxlength="600" spellcheck="false" ' +
+        (i.linked || i.numbering ? "readonly" : "") +
+        ">" +
+        escapeHTML(displayedValue(i)) +
+        "</textarea>",
+    );
+  }
+  if (i.kind === "text") {
+    view += textControls(i);
+  } else if (i.kind === "barcode") {
+    view +=
+      dropdown(i, "format", "Barcode type", {
+        code128: "Code 128",
+        code39: "Code 39",
+        ean13: "EAN-13",
+        ean8: "EAN-8",
+        upca: "UPC-A",
+      }) +
+      grid(num(i, "module", "Bar width (dots)", 2, 12, 1), num(i, "height", "Height (mm)", 1, 36)) +
+      check(i, "caption", "Show text under barcode") +
+      (i.caption ? num(i, "captionSize", "Text size (pt)", 2, 24, 0.5) : "") +
+      '<p class="muted">Leave both ends clear for scanners.</p>';
+  } else if (i.kind === "qr") {
+    view +=
+      num(i, "size", "Maximum side (mm)", 1, 36) +
+      dropdown(i, "ecc", "Error correction", { L: "Low", M: "Medium", Q: "Quartile", H: "High" }) +
+      '<p class="muted">The size includes the clear edge needed for scanning.</p>';
+  } else if (i.kind === "image") {
+    view +=
+      num(i, "size", "Width (mm)", 0.1, 200) +
+      num(i, "threshold", "Black threshold (1–255)", 1, 255, 1);
+  } else {
+    view +=
+      num(i, "size", "Width (mm)", 0.1, 300) +
+      (i.kind === "box" ? num(i, "height", "Height (mm)", 0.1, 36) : "") +
+      num(i, "stroke", "Stroke (mm)", 0.08, 6, 0.05);
+  }
+  if (["barcode", "qr"].includes(i.kind) && !i.numbering && (i.linked || textSource(i))) {
+    view += check(
+      i,
+      "linked",
+      i.role === "serialQR" ? "Use serial number" : "Use first text object as data",
+    );
+  }
+  if (["text", "barcode", "qr"].includes(i.kind) && !i.linked && t?.kind !== "panel") {
+    view +=
+      '<button id="autoNumber">' +
+      (i.numbering ? "Edit auto numbering" : "Auto numbering") +
+      "</button>";
+  }
+  if (!t) {
+    view += advanced(
+      "positionOptions",
+      "Position on tape",
+      positionControls(i) +
+        dropdown(i, "rotation", "Rotation", { 0: "0°", 90: "90°", 180: "180°", 270: "270°" }),
+    );
+  }
+  if (i.kind === "text" && !t) {
+    view += advanced(
+      "textOptions",
+      "More text options",
+      check(i, "reverse", "Reverse colors") +
+        '<div class="lineAlign"><span>Lines within the text</span>' +
+        group(i, "align", { left: "Left", center: "Center", right: "Right" }) +
+        "</div>" +
+        num(i, "spacing", "Line spacing (mm)", 0, 12),
+    );
+  }
+  view += '<p id="dimensions" class="muted"></p>';
+  root.innerHTML = view;
+  bind(root, i);
+  if ($("autoNumber")) {
+    $("autoNumber").onmousedown = (e) => e.preventDefault();
+    $("autoNumber").onclick = () => openRange(i);
+  }
+  for (const button of root.querySelectorAll("[data-axis]")) {
+    button.onclick = () => alignObject(button.dataset.axis, button.dataset.position);
+  }
+  dimensions();
+}
+function dimensions() {
+  const b = result?.boxes?.[chosen];
+  if (b && doc.layout === "free") {
+    for (const axis of ["x", "y"]) {
+      const input = $("right").querySelector('[data-key="' + axis + '"]');
+      if (input && input !== document.activeElement) input.value = coordinates(axis);
+    }
+  }
+  const size = $("right").querySelector('[data-key="size"]');
+  if (b?.size && active()?.fit && size && document.activeElement !== size) size.value = b.size;
+  if (b && $("dimensions"))
+    $("dimensions").textContent =
+      (b.w / D).toFixed(1) + " × " + (b.h / D).toFixed(1) + " mm printed";
+}

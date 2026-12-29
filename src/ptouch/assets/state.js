@@ -1,0 +1,299 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const post = (op, data = {}) =>
+  window.webkit.messageHandlers.studio.postMessage(JSON.stringify({ op, ...data }));
+const escapeHTML = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const copy = (obj) => JSON.parse(JSON.stringify(obj));
+const icons = {
+  tag: "M3 4h10l8 8-9 9-9-9z M7 8h.2",
+  text: "M4 7V4h16v3M12 4v16M8 20h8",
+  barcode: "M3 5v14M6 5v14M8 5v14M12 5v14M16 5v14M18 5v14M21 5v14",
+  qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 20h2M21 14h.1",
+  image: "M3 4h18v16H3zM3 16l5-5 5 5 4-4 4 4M15 8h.1",
+  line: "M4 20L20 4",
+  box: "M3 5h18v14H3z",
+  save: "M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-8h9v8",
+  library: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  print: "M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h.2",
+  undo: "M9 5L3 11l6 6M4 11h10q7 0 7 8",
+  redo: "M15 5l6 6-6 6M20 11H10q-7 0-7 8",
+  up: "M5 15l7-7 7 7",
+  down: "M5 9l7 7 7-7",
+  duplicate: "M8 8h13v13H8zM16 5V3H3v13h2",
+  trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
+
+  refresh: "M20 11a8 8 0 1 0-2 7M20 4v7h-7",
+  queue: "M4 5h3v3H4zM4 11h3v3H4zM4 17h3v3H4zM11 6h9M11 12h9M11 18h9",
+  add: "M12 5v14M5 12h14",
+  export: "M4 14v6h16v-6M12 3v12M7 8l5-5 5 5",
+  wrap: "M6 11V5a3 3 0 0 1 6 0v14a3 3 0 0 0 6 0v-6M9 8h6v8H9z",
+  flag: "M5 21V3h14l-3 5 3 5H5",
+  panel: "M2 5h20v14H2zM6 10v4M10 10v4M14 10v4M18 10v4",
+  storage: "M3 7h18v13H3zM2 4h20v3H2zM9 11h6",
+  power: "M13 2 4 14h7l-1 8 10-13h-8z",
+};
+const icon = (name) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  icons[name] +
+  '"/></svg>';
+const kinds = {
+  text: "Text",
+  barcode: "Barcode",
+  qr: "QR code",
+  image: "Image",
+  line: "Line",
+  box: "Box",
+};
+
+// The native renderer supplies the supported widths and simple label defaults.
+let widths, D, rooms, simple;
+const mm = (w) => (w === 4 ? 3.5 : w) + " mm";
+let doc,
+  chosen = 0,
+  device = null,
+  busy = false,
+  auto = true,
+  width = 9,
+  result = null,
+  zoom = 1,
+  seq = 0,
+  timer,
+  saveTimer,
+  toastTimer;
+let saved = [],
+  undo = [],
+  redo = [],
+  previousEdit = "",
+  lastTime = 0,
+  pendingPlacement = null,
+  drag = null;
+const active = () => doc.items[chosen];
+const room = () => (rooms[width] - (doc?.border ? 14 : 0)) / D;
+const r2 = (n) => Math.round(n * 100) / 100;
+function make(kind, value = "BBX-1") {
+  const base = { kind, x: 0, y: 0, rotation: 0, vertical: "center", value };
+  const h = room();
+  return Object.assign(
+    base,
+    {
+      text: {
+        font: "Sans",
+        size: Math.max(3, Math.floor(h * 2.55)),
+        bold: true,
+        italic: false,
+        align: "center",
+        spacing: 0.3,
+      },
+      barcode: {
+        format: "code128",
+        module: 3,
+        caption: h > 4,
+        captionSize: 6,
+        height: Math.floor(h * 9.5) / 10,
+      },
+      qr: { size: Math.floor(h * 10) / 10, ecc: "M" },
+      image: { size: 5, threshold: 150 },
+      line: { size: 14, height: 2, stroke: 0.25 },
+      box: { size: 18, height: Math.floor(h * 9) / 10, stroke: 0.25 },
+    }[kind],
+  );
+}
+const blank = () => ({
+  name: "",
+  items: [],
+  layout: "row",
+  gap: 1,
+  align: "center",
+  margin: 1,
+  length: 0,
+  border: false,
+});
+
+function message(s) {
+  if ($("queueDialog").open) {
+    $("queueFeedback").textContent = s;
+    return;
+  }
+  clearTimeout(toastTimer);
+  $("toast").textContent = s;
+  $("toast").hidden = false;
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 5200);
+}
+function snapshot(key = "") {
+  const now = Date.now();
+  if (!key || key !== previousEdit || now - lastTime > 750) {
+    undo.push([copy(doc), chosen]);
+    if (undo.length > 50) undo.shift();
+  }
+  previousEdit = key;
+  lastTime = now;
+  redo = [];
+}
+function historyStep(from, to) {
+  if (!from.length) return;
+  to.push([copy(doc), chosen]);
+  [doc, chosen] = from.pop();
+  previousEdit = "";
+  refresh();
+}
+const libraryData = () => ({ draft: doc, saved, quality: $("quality").checked });
+
+function persist(notify = false) {
+  clearTimeout(saveTimer);
+  post("store", { data: libraryData(), notify });
+}
+
+function textSource(item) {
+  return doc.items.find(
+    (i) => i.kind === "text" && (item.role !== "serialQR" || i.role === "serial"),
+  );
+}
+function refresh() {
+  $("name").value = doc.name;
+  render();
+  layers();
+  inspector();
+  setupTemplateFields();
+  settings();
+}
+function select(i) {
+  chosen = i;
+  previousEdit = "";
+  layers();
+  inspector();
+  paintBoxes();
+}
+function layers() {
+  const fixed = !!doc.template;
+  $("objectTools").hidden = fixed;
+  $("duplicate").disabled = $("trash").disabled = fixed || !active();
+  if (fixed) return;
+  $("count").textContent = doc.items.length;
+  $("layers").innerHTML = doc.items
+    .map((item, index) => {
+      const label = ["image", "box", "line"].includes(item.kind)
+        ? kinds[item.kind]
+        : displayedValue(item) || kinds[item.kind];
+      return (
+        '<button aria-pressed="' +
+        (chosen === index) +
+        '" data-index="' +
+        index +
+        '">' +
+        icon(item.kind) +
+        "<span>" +
+        escapeHTML(label) +
+        "</span></button>"
+      );
+    })
+    .join("");
+  for (const b of $("layers").children) b.onclick = () => select(+b.dataset.index);
+  $("up").disabled = chosen <= 0;
+  $("down").disabled = chosen < 0 || chosen >= doc.items.length - 1;
+}
+function add(item) {
+  if (doc.template) return;
+  delete item.role;
+  delete item.numbering;
+  if (doc.items.length >= 40) return message("Maximum 40 objects per design.");
+  snapshot();
+  if (doc.layout === "free" && result?.boxes?.length) {
+    // Insert before centered/right-aligned artwork, leaving those anchors intact.
+    const fixed = result.boxes.filter((b, n) => !["center", "end"].includes(doc.items[n].pinX));
+    item.x = fixed.length
+      ? r2(Math.max(...fixed.map((b) => (b.x + b.w - result.left) / D)) + doc.gap)
+      : 0;
+    item.y = 0;
+    delete item.pinX;
+    item.pinY = "center";
+    pendingPlacement = item;
+  }
+  doc.items.push(item);
+  chosen = doc.items.length - 1;
+  refresh();
+  if ($("content")) {
+    $("content").focus();
+    $("content").select();
+  }
+}
+function remove() {
+  if (doc.template) return;
+  if (!active()) return;
+  snapshot();
+  doc.items.splice(chosen, 1);
+  chosen = Math.min(chosen, doc.items.length - 1);
+  refresh();
+}
+function move(delta) {
+  if (!active() || !doc.items[chosen + delta]) return;
+  snapshot();
+  const [item] = doc.items.splice(chosen, 1);
+  chosen += delta;
+  doc.items.splice(chosen, 0, item);
+  refresh();
+}
+function changeLayout(freeze = false) {
+  if (!result?.boxes || result.boxes.length !== doc.items.length) return;
+  doc.items.forEach((i, n) => {
+    const b = result.boxes[n];
+    i.x = r2((b.x - result.left) / D);
+    i.y = r2((b.y - result.top) / D);
+    i.pinY = i.vertical;
+    if (doc.items.length === 1) i.pinX = doc.align;
+    else delete i.pinX;
+  });
+  if (!doc.length && freeze) doc.length = r2(result.w / D);
+  doc.layout = "free";
+}
+
+function library() {
+  $("saved").replaceChildren();
+  if (!saved.length) $("saved").textContent = "Name your design and click Save to add it here.";
+  saved.forEach((d, n) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const open = document.createElement("button");
+    open.textContent = d.name;
+    open.className = "open";
+    open.onclick = () => {
+      snapshot();
+      doc = copy(d);
+      chosen = doc.items.length ? 0 : -1;
+      refresh();
+      $("designs").close();
+    };
+    const del = document.createElement("button");
+    del.innerHTML = icon("trash");
+    del.title = "Delete design";
+    del.setAttribute("aria-label", "Delete " + d.name);
+    del.onclick = () => {
+      if (del.textContent !== "Delete?") {
+        del.textContent = "Delete?";
+        return;
+      }
+      saved.splice(n, 1);
+      persist();
+      library();
+    };
+    row.append(open, del);
+    $("saved").append(row);
+  });
+  if (!$("designs").open) $("designs").showModal();
+}
+function save() {
+  if (!doc.name.trim()) {
+    $("name").focus();
+    message("Give the design a name first.");
+    return;
+  }
+  doc.name = doc.name.trim();
+  const existing = saved.findIndex((d) => d.name === doc.name);
+  if (existing >= 0) saved[existing] = copy(doc);
+  else saved.unshift(copy(doc));
+  persist(true);
+}

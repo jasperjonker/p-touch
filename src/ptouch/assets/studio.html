@@ -1,85 +1,190 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>P-touch Labels</title>
-<style>/*studio.css*/</style>
-</head>
-<body>
-<header>
-  <div class="brand"><span id="mark"></span>P-touch Labels</div>
-  <button id="library">Designs</button>
-  <input id="name" placeholder="Untitled design" maxlength="65" aria-label="Design name">
-  <button id="save" title="Save design (Ctrl+S)">Save</button>
-  <button id="export" title="Export monochrome PNG">Export PNG</button>
-  <div class="spacer"></div>
-  <label class="copies"><span id="copiesTitle">Copies</span> <input id="copies" type="number" min="1" max="20" value="1"></label>
-  <button id="print" class="primary" disabled>Print</button>
-</header>
-<div id="devicebar">
-  <span id="dot"></span><strong>Brother PT-P950NW</strong><span class="muted">USB</span>
-  <div id="cassette">Reading cassette…</div>
-  <div class="spacer"></div><span id="power"></span>
-  <button id="refresh">Refresh</button>
-</div>
-<main>
-  <aside id="left">
-    <h3>Insert</h3>
-    <div id="tools"></div>
-    <div class="row head"><h3>Objects</h3><div class="spacer"></div><span id="count"></span></div>
-    <div id="layers"></div>
-    <div class="row" id="layerTools"></div>
-    <div class="spacer"></div>
-    <div id="presets"><h3>Start from a preset</h3></div>
-  </aside>
-  <section id="center">
-    <div id="toolbar" class="row">
-      <button id="undo" title="Undo (Ctrl+Z)"></button><button id="redo" title="Redo (Ctrl+Shift+Z)"></button>
-      <div class="spacer"></div><button id="minus" title="Zoom out">−</button><button id="fit">Fit</button><button id="plus" title="Zoom in">+</button>
-    </div>
-    <div id="sequence" hidden>
-      <button id="editRange" title="Edit numbering"></button>
-      <button id="firstPage" title="First label">«</button><button id="prevPage" title="Previous label">‹</button>
-      <span id="pageNumber"></span>
-      <button id="nextPage" title="Next label">›</button><button id="lastPage" title="Last label">»</button>
-    </div>
-    <div id="viewport"><div id="stage">
-      <div id="sheet">
-        <div id="art"></div><div id="hits"></div><div id="measure"></div><div id="heightLabel"></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>P-touch Labels</title>
+    <style>
+      /*studio.css*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span id="mark"></span>
+        <span>P-touch Labels</span>
       </div>
-    </div></div>
-    <div id="warning" hidden></div>
-    <div id="hint">Drag an object to position it freely.</div>
-    <div id="settings"></div>
-    <div id="qualityBar">
-      <label class="check"><input type="checkbox" id="quality" checked>Prioritize quality</label>
-      <span id="qualityInfo"></span>
+      <div class="row fileTools">
+        <button id="library" title="Open a saved design">Designs</button>
+        <input id="name" placeholder="Untitled design" maxlength="65" aria-label="Design name" />
+        <button id="save" title="Save design (Ctrl+S)">Save</button>
+        <button id="export" title="Export monochrome PNG" disabled>Export PNG</button>
+      </div>
+      <div class="row queueTools">
+        <button id="addQueue" disabled>Add to queue</button>
+        <button id="queue" class="tinted" title="Review labels in the print queue">
+          Queue
+          <span id="queueCount">0</span>
+        </button>
+      </div>
+    </header>
+    <div id="devicebar">
+      <div class="connection">
+        <div class="row">
+          <span id="dot"></span>
+          <strong>Brother PT-P950NW</strong>
+          <span id="power"></span>
+        </div>
+        <div id="cassette" role="status">Checking printer…</div>
+      </div>
+      <button id="refresh">Refresh</button>
+      <div class="row printTools">
+        <label class="copies">
+          <span id="copiesTitle">Copies</span>
+          <input id="copies" type="number" min="1" max="20" value="1" />
+        </label>
+        <div id="qualityBar">
+          <label class="check">
+            <input type="checkbox" id="quality" checked />
+            Prioritize quality
+          </label>
+          <span id="qualityInfo"></span>
+          <small id="qualityReason" hidden></small>
+        </div>
+        <button id="print" class="primary" disabled>Print</button>
+      </div>
     </div>
-  </section>
-  <aside id="right"></aside>
-</main>
-<div id="toast" hidden></div>
-<dialog id="designs"><div class="row"><h2>Saved designs</h2><div class="spacer"></div><button id="close">Close</button></div>
-  <p class="muted">Stored on this computer. The current draft is saved automatically.</p>
-  <div id="saved"></div><button id="new">New blank label</button>
-</dialog>
-<dialog id="numberDialog">
-  <form id="numberForm">
-    <h2>Auto numbering</h2>
-    <p class="muted">The selected digits change on each label. Start with 001 to keep leading zeros.</p>
-    <div class="fields">
-      <label class="field"><span>Start</span><input id="startNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required></label>
-      <label class="field"><span>End</span><input id="endNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required></label>
-      <label class="field"><span>Step</span><input id="stepNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required></label>
-    </div>
-    <div id="seriesExample"></div>
-    <p id="seriesCount"></p>
-    <div class="row">
-      <button type="button" id="clearRange">Remove</button><div class="spacer"></div>
-      <button type="button" id="cancelRange">Cancel</button><button id="applyRange" class="primary">Apply</button>
-    </div>
-  </form>
-</dialog>
-<script>/*studio.js*/</script>
-</body></html>
+    <main>
+      <aside id="left" aria-label="Tools and objects">
+        <button id="templates" class="tinted">Templates</button>
+        <div id="objectTools">
+          <h3>Insert</h3>
+          <div id="tools"></div>
+          <div class="row head">
+            <h3>Objects</h3>
+            <span id="count"></span>
+          </div>
+          <div id="layers"></div>
+          <div class="row" id="layerTools"></div>
+        </div>
+        <div id="templateControls" hidden></div>
+        <button id="blank">New blank label</button>
+      </aside>
+      <section id="center" aria-label="Label preview and tape settings">
+        <div id="toolbar" class="row">
+          <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
+          <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"></button>
+          <div class="spacer"></div>
+          <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="fit" title="Fit label to preview">Fit</button>
+          <button id="plus" title="Zoom in" aria-label="Zoom in">+</button>
+        </div>
+        <div id="sequence" hidden>
+          <button id="editRange" title="Edit numbering"></button>
+          <button id="firstPage" title="First label">«</button>
+          <button id="prevPage" title="Previous label">‹</button>
+          <span id="pageNumber"></span>
+          <button id="nextPage" title="Next label">›</button>
+          <button id="lastPage" title="Last label">»</button>
+        </div>
+        <div id="viewport">
+          <div id="stage">
+            <div id="sheet">
+              <div id="art"></div>
+              <div id="hits"></div>
+              <div id="measure"></div>
+              <div id="heightLabel"></div>
+            </div>
+          </div>
+        </div>
+        <div id="warning" role="alert" hidden></div>
+        <div id="toast" role="status" hidden></div>
+        <div id="hint"></div>
+        <div id="settings"></div>
+      </section>
+      <aside id="right" aria-label="Object properties"></aside>
+    </main>
+    <dialog id="templatesDialog" aria-labelledby="templateTitle">
+      <div class="row">
+        <h2 id="templateTitle">Start from a template</h2>
+        <div class="spacer"></div>
+        <button id="closeTemplates">Close</button>
+      </div>
+      <p class="muted">Choose a starting point. Undo restores your previous design.</p>
+      <div id="presets"></div>
+    </dialog>
+    <dialog id="queueDialog" aria-labelledby="queueTitle">
+      <div class="row">
+        <h2 id="queueTitle">Print queue</h2>
+        <div class="spacer"></div>
+        <button id="closeQueue">Close</button>
+      </div>
+      <p class="muted">
+        These labels stay in the queue for this session. Editing a design leaves its queued copy
+        unchanged.
+      </p>
+      <ol id="queueItems"></ol>
+      <div id="queueTotals"></div>
+      <div id="queueStatus" role="status"></div>
+      <div id="queueFeedback" role="status"></div>
+      <div id="uncertain" hidden>
+        <p id="uncertainMessage"></p>
+        <label class="check">
+          <input type="checkbox" id="acknowledge" />
+          I checked the system print queue before retrying.
+        </label>
+      </div>
+      <div class="row dialogActions">
+        <button id="refreshQueue">Refresh printer</button>
+        <div class="spacer"></div>
+        <button id="printQueue" class="primary" disabled>Print queue</button>
+      </div>
+    </dialog>
+    <dialog id="designs" aria-label="Saved designs">
+      <div class="row">
+        <h2>Saved designs</h2>
+        <div class="spacer"></div>
+        <button id="close">Close</button>
+      </div>
+      <p class="muted">Stored on this computer. The current draft is saved automatically.</p>
+      <div id="saved"></div>
+      <button id="new">New blank label</button>
+    </dialog>
+    <dialog id="numberDialog" aria-label="Auto numbering">
+      <form id="numberForm">
+        <h2>Auto numbering</h2>
+        <p class="muted">
+          The selected digits change on each label. Start with 001 to keep leading zeros.
+        </p>
+        <div class="fields">
+          <label class="field">
+            <span>Start</span>
+            <input id="startNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required />
+          </label>
+          <label class="field">
+            <span>End</span>
+            <input id="endNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required />
+          </label>
+          <label class="field">
+            <span>Step</span>
+            <input id="stepNumber" inputmode="numeric" maxlength="12" pattern="[0-9]+" required />
+          </label>
+        </div>
+        <div id="seriesExample"></div>
+        <p id="seriesCount"></p>
+        <div class="row">
+          <button type="button" id="clearRange">Remove</button>
+          <div class="spacer"></div>
+          <button type="button" id="cancelRange">Cancel</button>
+          <button id="applyRange" class="primary">Apply</button>
+        </div>
+      </form>
+    </dialog>
+    <script>
+      /*studio.js*/
+    </script>
+  </body>
+</html>

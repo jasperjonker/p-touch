@@ -1,8 +1,6 @@
 """Expand a selected digit range and prepare a single, ordered Brother job."""
-from tempfile import TemporaryFile
 
-from .design import compose, measure
-from .printer import raster
+from .design import compose, measure, resolve_links
 
 
 class Sequence:
@@ -17,8 +15,16 @@ class Sequence:
             raise ValueError("Number the source text of a linked code.")
         n = self.target["numbering"]
         start, end, step = n["start"], n["end"], n["step"]
-        if not (isinstance(start, str) and start.isascii() and start.isdigit() and len(start) <= 12
-                and type(end) is int and 0 <= end < 10**12 and type(step) is int and 1 <= step < 10**12):
+        if not (
+            isinstance(start, str)
+            and start.isascii()
+            and start.isdigit()
+            and len(start) <= 12
+            and type(end) is int
+            and 0 <= end < 10**12
+            and type(step) is int
+            and 1 <= step < 10**12
+        ):
             raise ValueError("Enter whole numbers and a positive step.")
         self.before, self.after = n["before"], n["after"]
         self.padding = len(start) if start.startswith("0") else 1
@@ -37,11 +43,7 @@ class Sequence:
             raise ValueError("Choose a label in this sequence.")
         items = [dict(item) for item in self.doc["items"]]
         items[self.doc["items"].index(self.target)]["value"] = self.value(index)
-        first = next((item for item in items if item["kind"] == "text"), None)
-        for item in items:
-            if item.get("linked") and first:
-                item["value"] = first["value"]
-        return dict(self.doc, items=items)
+        return dict(self.doc, items=list(resolve_links(items)))
 
     def measure_batch(self, width):
         """Yield after each page so the editor can process input during a long scan."""
@@ -59,31 +61,13 @@ class Sequence:
     def render(self, index, width, high_res=False):
         for _ in self.measure_batch(width):
             pass
-        return compose(self.at(index), width, batch_length=self.lengths.get(width), high_res=high_res)
+        return compose(
+            self.at(index), width, batch_length=self.lengths.get(width), high_res=high_res
+        )
 
     def prepare(self, width, copies, high_res=False):
-        """Check every page before opening a print job. Keep large jobs off the heap."""
-        total = len(self.values) * copies
-        if not 1 <= copies <= 20 or total > 500:
-            raise ValueError("Choose up to 500 labels including copies.")
-        for _ in self.measure_batch(width):
-            pass
-        data = TemporaryFile()
-        length = 0
-        try:
-            for i, number in enumerate(self.values):
-                try:
-                    image, info = self.render(i, width, high_res)
-                    if info["error"]:
-                        raise ValueError(info["error"])
-                except ValueError as exc:
-                    raise ValueError(f"Number {number} • {exc}") from exc
-                length += info["w"] * copies
-                for repeat in range(copies):
-                    page = i * copies + repeat
-                    data.write(raster(image, width, first=page == 0, last=page == total-1, high_res=high_res))
-            data.seek(0)
-            return data, length
-        except Exception:
-            data.close()
-            raise
+        """Prepare just this sequence using the same page writer as mixed jobs."""
+        from .jobs import prepare_job
+
+        job = prepare_job([{"doc": self.doc, "copies": copies, "width": width}], width, high_res)
+        return job.stream, job.length
