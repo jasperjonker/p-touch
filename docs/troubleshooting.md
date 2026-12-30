@@ -42,7 +42,7 @@ For USB, also check the system print queue. `lpstat -o` shows outstanding jobs. 
 ## Layout or output looks wrong
 
 - **Text does not fit.** Use **Fit text to tape**, clear a fixed length or reduce the point size. Check the longest value in a numbered range.
-- **A barcode does not scan.** Leave clear space on both ends and increase the bar width. For a QR code, increase its size or shorten the value.
+- **A code does not scan.** Check that your scanner supports the selected format. Leave clear space around the code. Increase **Bar width** for a barcode. For a 2D code, increase **Max height** or shorten the value and choose **Auto** for the symbol size.
 - **The resolution is standard.** Check **Prioritize quality**, the AC adapter and the loaded tape. Flexible ID tape uses standard resolution.
 - **A short blank strip appears first.** This can be the [initial feed](printing.md#cuts-and-tape-use). Add several designs to one queue to reduce repeated feeds. If a full blank label appears between every item in a USB job, check that the CUPS queue accepts raw data.
 - **The library cannot be read.** Close the app, back up [the library file](installation.md#upgrading) and check file permissions and free space. The editor pauses saving when loading fails.

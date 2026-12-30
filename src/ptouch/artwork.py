@@ -2,12 +2,12 @@
 
 import base64
 import io
+import math
 from typing import NamedTuple
 
-import barcode
-import segno
 from PIL import Image, ImageDraw, ImageOps
 
+from .codes import linear, matrix
 from .fonts import MissingFont, font_for
 from .media import DPM
 
@@ -43,27 +43,11 @@ def lettering(item, value, scale=1):
 
 
 def bars(item, value):
-    sym = item["format"]
-    if sym not in ("code128", "code39", "ean13", "ean8", "upca"):
-        raise ValueError("Unsupported barcode.")
-    if not value.isascii() or not value.isprintable() or len(value) > 160:
-        raise ValueError("Use up to 160 printable ASCII characters for a linear barcode.")
-    n = {"ean13": 13, "ean8": 8, "upca": 12}.get(sym)
-    if n and (not value.isdigit() or len(value) not in (n - 1, n)):
-        raise ValueError(f"Enter {n - 1} digits, or {n} including the check digit.")
-    if sym == "code39" and any(
-        ch not in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%" for ch in value
-    ):
-        raise ValueError("Use uppercase letters, digits or Code 39 punctuation.")
-    obj = barcode.get(sym, value, options={"add_checksum": False} if sym == "code39" else {})
-    caption = obj.get_fullcode()
-    if n and len(value) == n and caption != value:
-        raise ValueError(f"Incorrect check digit. Expected {caption[-1]}.")
-    pattern = "0" * 12 + obj.build()[0] + "0" * 12
+    row, caption = linear(item["format"], value)
     module = int(item["module"])
-    width = len(pattern) * module
+    width = row.width * module
     height = dots(item["height"])
-    if width > dots(500) or height < 12:
+    if not 2 <= module <= 12 or width > dots(500) or not 12 <= height <= dots(36):
         raise ValueError("Adjust the barcode height or module width.")
     result = Image.new("L", (width, height), 255)
     if item.get("caption"):
@@ -72,7 +56,6 @@ def bars(item, value):
             raise ValueError("Reduce caption size or increase barcode height.")
         result.paste(label, ((width - label.width) // 2, height - label.height))
         height -= label.height + 5
-    row = Image.frombytes("L", (len(pattern), 1), bytes(0 if c == "1" else 255 for c in pattern))
     result.paste(row.resize((width, height), Image.Resampling.NEAREST), (0, 0))
     return result
 
@@ -87,16 +70,19 @@ def tile_for(item, scale=1):
     elif kind == "barcode":
         tile = bars(item, value)
     elif kind == "qr":
-        qr = segno.make_qr(value, error=item.get("ecc", "M"), boost_error=False)
-        size = qr.symbol_size()[0]
-        scale = dots(item["size"]) // size
-        if scale < 2:
+        symbol = matrix(item, value)
+        # Never drop to one dot implicitly when a larger payload changes the grid.
+        smallest = item.get("smallest", False)
+        module = 1 if smallest else dots(item["size"]) // symbol.height
+        if not smallest and module < 2:
+            minimum = math.ceil(2 * symbol.height / DPM * 10) / 10
             raise ValueError(
-                "Increase QR size or shorten the content. Use at least two dots per module."
+                f"Choose Smallest print size or set Max height to at least {minimum:.1f} mm."
             )
-        pixels = bytes(0 if c else 255 for row in qr.matrix_iter() for c in row)
-        tile = Image.frombytes("L", (size, size), pixels).resize(
-            (size * scale,) * 2, Image.Resampling.NEAREST
+        if symbol.width * module > dots(500) or symbol.height * module > dots(36):
+            raise ValueError("Reduce the code height.")
+        tile = symbol.resize(
+            (symbol.width * module, symbol.height * module), Image.Resampling.NEAREST
         )
     elif kind == "image":
         raw = base64.b64decode(item["data"], validate=True)

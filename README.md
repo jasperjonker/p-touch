@@ -4,14 +4,13 @@ Design and print labels on Linux with a **Brother PT-P950NW** over USB or Wi-Fi.
 
 ## 1. Install the Linux prerequisites
 
-Start with Python 3.11 or newer. Choose the command for your distribution. These packages provide GTK 4, WebKitGTK 6, Liberation fonts and the tools needed to build the Python bindings and Pillow.
+Start with Python 3.11 or newer. Choose the command for your distribution. These packages provide GTK 4, WebKitGTK 6, Liberation fonts and the tools needed to build Python bindings.
 
 **Fedora 45**
 
 ```sh
 sudo dnf install gcc pkgconf-pkg-config python3-devel glib2-devel libffi-devel cairo-devel \
   cairo-gobject-devel gobject-introspection gtk4 webkitgtk6.0 fontconfig \
-  libjpeg-turbo-devel zlib-ng-compat-devel freetype-devel libwebp-devel libraqm-devel \
   liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts
 ```
 
@@ -20,7 +19,6 @@ sudo dnf install gcc pkgconf-pkg-config python3-devel glib2-devel libffi-devel c
 ```sh
 sudo apt update
 sudo apt install gcc pkg-config python3-dev python3-venv libgirepository-2.0-dev libffi-dev \
-  libjpeg-dev zlib1g-dev libfreetype-dev libwebp-dev libraqm-dev \
   libcairo2-dev gir1.2-gtk-4.0 gir1.2-webkit-6.0 fontconfig fonts-liberation
 ```
 
@@ -28,7 +26,6 @@ sudo apt install gcc pkg-config python3-dev python3-venv libgirepository-2.0-dev
 
 ```sh
 sudo pacman -Syu --needed base-devel python glib2-devel libffi cairo gobject-introspection-runtime \
-  libjpeg-turbo zlib freetype2 libwebp libraqm \
   gtk4 webkitgtk-6.0 fontconfig ttf-liberation
 ```
 

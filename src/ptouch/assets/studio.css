@@ -411,6 +411,11 @@ aside {
   gap: 4px;
   padding: 9px 0;
 }
+#tools button[data-kind="qr"] {
+  grid-column: span 2;
+  flex-direction: row;
+  gap: 8px;
+}
 #tools svg {
   width: 21px;
   height: 21px;
@@ -625,6 +630,9 @@ aside {
 }
 #right .grid {
   align-items: end;
+}
+#right:has([data-key="format"]) .grid :is(select, input) {
+  height: 40px;
 }
 #templateControls {
   margin-bottom: 20px;

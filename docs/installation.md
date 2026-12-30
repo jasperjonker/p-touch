@@ -4,8 +4,6 @@
 
 P-touch is one Python package. Its Linux desktop libraries and fonts come from your distribution. Both installation methods below include the editor, command line tools and PySNMP for [Wi-Fi status checks](printing.md#connect-over-wi-fi). Only USB printing requires CUPS. The first install needs internet access to fetch dependencies.
 
-P-touch temporarily builds Pillow from the [upstream security fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08) for [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9). The package pins the commit and verifies the archive checksum. Install the image and font development libraries in the README before installing or upgrading. The first build can take a few minutes.
-
 ## Install with uv
 
 [Install uv](https://docs.astral.sh/uv/getting-started/installation/) if needed. This creates an isolated application environment for your user account.

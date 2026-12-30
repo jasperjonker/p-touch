@@ -207,8 +207,8 @@ function preview(data) {
               : "Drag to move · Arrow keys to nudge · Shift for 1 mm";
     scale();
     paintBoxes();
-    dimensions();
   }
+  dimensions();
   canPrint();
 }
 function deviceInfo(data, reason = "") {

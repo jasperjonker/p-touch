@@ -258,6 +258,61 @@ class WindowCheck:
             self.check("$('connectionLabel').textContent==='USB' && pendingQueueCount()===1")
             assert not preference.exists()
 
+    def codes(self):
+        print("One code tool, formats, sizing, links and numbering", flush=True)
+        self.check(
+            "Array.from($('tools').children, b=>b.textContent).filter(s=>/code/i.test(s)).join()==='QR code'"
+        )
+        self.edit("""window.setField=(key,value)=>{
+                const el=$('right').querySelector('[data-key='+key+']');
+                el.value=value; el.dispatchEvent(new Event('input'));
+            };
+            $('blank').click(); $('tools').querySelector('[data-kind=qr]').click()""")
+        self.check("active().format==='qr' && $('right').querySelector('[data-key=ecc]')")
+        self.snapshot("qr")
+        self.edit("""$('tape').value=6; $('tape').dispatchEvent(new Event('change'));
+            setField('size',4.5); $('right').querySelector('[data-key=smallest]').click()""")
+        self.check("result.boxes[0].h===29 && $('dimensions').textContent.includes('2.05')")
+        self.check("result.warning && !$('export').disabled && !$('addQueue').disabled")
+        self.snapshot("tiny-qr")
+        self.edit("$('right').querySelector('[data-key=smallest]').click()")
+        self.check("!result.warning && active().size===4.5 && result.boxes[0].h===58")
+        self.edit("$('tape').value='auto'; $('tape').dispatchEvent(new Event('change'))")
+        self.edit("setField('format','microqr'); setField('version',4); setField('size',5)")
+        self.check("active().version===4 && result.boxes[0].h===63")
+        self.edit("setField('format','datamatrix-rect'); setField('version',26)")
+        self.check("doc.items.length===1 && result.boxes[0].w===238 && result.boxes[0].h===70")
+        self.snapshot("data-matrix")
+        self.export("data-matrix")
+        self.edit("setField('format','code93'); setField('module',4)")
+        self.check(
+            "active().caption && active().value==='BBX-1' && !$('right').querySelector('[data-key=version]')"
+        )
+        self.snapshot("barcode")
+        self.js("setField('format','ean13')")
+        self.until(READY)
+        self.check(
+            "result.error && $('print').disabled && $('export').disabled && !$('dimensions').textContent"
+        )
+        self.edit("$('undo').click()")
+        self.check("active().format==='code93' && active().module===4")
+        self.edit("""$('autoNumber').click(); $('applyRange').click();
+            setField('format','qr'); $('nextPage').click()""")
+        self.check("$('content').value==='BBX-2' && active().size===5 && !active().version")
+        self.edit("preset('equipment'); select(2); setField('format','code128')")
+        self.check("active().linked && $('content').readOnly && active().value==='SN-0042'")
+        self.edit("setField('format','datamatrix'); setField('version',5)")
+        self.check("active().linked && active().role==='serialQR' && active().value==='SN-0042'")
+        self.edit("""doc.name='Serial'; $('save').click(); preset('plain');
+            $('library').click(); $('saved').querySelector('.open').click(); select(2)""")
+        self.check("active().format==='datamatrix' && active().version===5 && active().linked")
+        self.edit("""$('tape').value=4; $('tape').dispatchEvent(new Event('change'));
+            $('blank').click(); $('tools').querySelector('[data-kind=qr]').click()""")
+        self.check("active().format==='microqr'")
+        self.edit("setField('format','micropdf417')")
+        self.check("result.boxes[0].h===result.room && result.room===48")
+        self.edit("$('tape').value='auto'; $('tape').dispatchEvent(new Event('change'))")
+
     def templates(self):
         print("Templates, manual wrap length, save and reopen", flush=True)
         self.js("$('templates').click()")
@@ -422,6 +477,7 @@ if __name__ == "__main__":
         check = WindowCheck(Path(tmp))
         check.editor()
         check.connection()
+        check.codes()
         check.templates()
         check.queue()
         check.closing()

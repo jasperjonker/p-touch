@@ -7,7 +7,7 @@ import unittest
 from importlib.metadata import distribution
 from pathlib import Path
 
-from PIL import Image, features
+from PIL import Image
 
 from ptouch.cli import main
 from ptouch.printer import TAPE
@@ -22,12 +22,6 @@ class PackageTests(unittest.TestCase):
         }
         for name in ("ptouch", "p-touch"):
             self.assertIs(commands[name].load(), main)
-
-    def test_pillow_features(self):
-        # A source build can succeed while silently omitting image or font support.
-        for feature in ("freetype2", "raqm", "jpg", "zlib", "webp"):
-            with self.subTest(feature=feature):
-                self.assertTrue(features.check(feature), f"Pillow lacks {feature} support")
 
     def test_editor_assets(self):
         html = editor_html()

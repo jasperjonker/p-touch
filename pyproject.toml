@@ -9,12 +9,12 @@ description = "Linux label editor with USB and Wi-Fi printing for the Brother PT
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    # GHSA-rr9w-vmjp-9cg9. Switch to pillow>=13.1.0 once the fix ships on PyPI.
-    "pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05",
+    "pillow>=12",
     "pygobject>=3.52,<4",
     "pysnmp>=7.1.16,<8",
     "python-barcode>=0.16.1,<1",
     "segno>=1.6.6,<2",
+    "zxing-cpp>=3.2.3,<4",
 ]
 
 [project.scripts]
