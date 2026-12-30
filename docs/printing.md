@@ -76,17 +76,17 @@ Use `ptouch --help` to see the options. A simple label accepts up to two lines a
 
 | Command | Result |
 | --- | --- |
-| `ptouch "BBX-1" --width 9 --preview label.png` | Export an offline preview. Omitting the width requires a connected printer. |
+| `ptouch "P-Touch" --width 9 --preview label.png` | Export an offline preview. Omitting the width requires a connected printer. |
 | `ptouch --status` | Read the cassette, power and error status. |
 | `ptouch --detect` | Show the detected tape width. |
-| `ptouch "BBX-1" --width 9 --length 40` | Open a 40 mm design in the editor. |
+| `ptouch "P-Touch" --width 9 --length 40` | Open a 40 mm design in the editor. |
 
 **The next commands print immediately, without a confirmation dialog.**
 
 | Command | Result |
 | --- | --- |
-| `ptouch "BBX-1" --print` | Print one label at the best supported resolution. |
-| `ptouch "BBX-1" --copies 2 --print --standard` | Print two copies at 360 × 360 dpi. |
+| `ptouch "P-Touch" --print` | Print one label at the best supported resolution. |
+| `ptouch "P-Touch" --copies 2 --print --standard` | Print two copies at 360 × 360 dpi. |
 | `ptouch --test` | Print a single compact 20 mm test label with the 3.5 mm layout and a special media check. |
 
 Every `--print` command reads the live printer status, including `--standard` with an explicit width. A status error or width mismatch needs attention before retrying.

@@ -14,7 +14,7 @@ The editor also keeps one automatic draft. Existing designs keep their saved siz
 
 | Template | How to use it |
 | --- | --- |
-| Simple text | Replace `BBX-1` with an identifier. Add a line break for multiline text. |
+| Simple text | Replace `P-Touch` with your own text. Add a line break for multiline text. |
 | Two lines | Put an identifier above a description. |
 | QR + asset ID | Edit the text to update the QR code. |
 | Barcode + caption | Set the barcode type and value. Adjust the caption or turn it off. |

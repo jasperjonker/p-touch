@@ -11,7 +11,7 @@ from .artwork import Placement, dots, fit_text, tile_for
 from .media import DPM
 
 
-def simple_document(text="BBX-1", length=0):
+def simple_document(text="P-Touch", length=0):
     """Shared defaults for the editor, command line, and new text presets."""
     item = {
         "kind": "text",
