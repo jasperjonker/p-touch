@@ -31,7 +31,6 @@ source-include = [
     "docs/**/*.md",
     "docs/**/*.png",
     "CONTRIBUTING.md",
-    "labels.py",
     ".python-version",
     "uv.lock",
     "package.json",

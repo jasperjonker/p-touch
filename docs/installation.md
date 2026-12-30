@@ -30,7 +30,7 @@ ptouch
 
 ## Run from source
 
-The checkout selects Python 3.13. Run `uv run --locked ptouch` to use its pinned dependencies. The command `uv run ptouch` also works. The legacy `./labels.py` launcher starts the same program through uv.
+The checkout selects Python 3.13. Run `uv run --locked ptouch` to use its pinned dependencies. The command `uv run ptouch` also works.
 
 The installed commands `ptouch` and `p-touch` are equivalent. You can use `python -m ptouch` when the active Python environment contains the package.
 
@@ -41,7 +41,7 @@ Close the editor and finish any queued labels first. Update the source directory
 - **Label appearance.** New simple labels and command line output use Liberation Sans Bold with automatic fitting. Earlier command line versions used Noto Sans with different spacing. Preview a familiar label before printing a large run.
 - **Saved work.** Existing drafts and designs retain their settings. The library normally lives at `~/.local/share/ptouch-labels/library.json`. If you set `XDG_DATA_HOME`, look under `ptouch-labels` there instead. Back up the file with the editor closed.
 - **Printer access.** Printing checks the connected printer even when you specify a tape width. The default quality now follows the same rules in both interfaces. Use `--standard` to request standard resolution. [Check USB and CUPS](printing.md) if a script stops.
-- **Desktop shortcuts.** If a shortcut launches `labels.py`, it still points to the checkout. Update its path if you move the directory.
+- **Shortcuts and scripts.** The `labels.py` launcher has been removed. Replace it with the installed `ptouch` command or use `uv run --project /path/to/p-touch ptouch` with the absolute path to your checkout. Keep any label text and options after `ptouch`.
 
 ## System requirements
 

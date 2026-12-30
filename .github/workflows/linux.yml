@@ -90,10 +90,8 @@ jobs:
         run: |
           .venv/bin/ruff format --check .
           .venv/bin/ruff check .
-      - name: Run offline tests and check the compatibility launcher
-        run: |
-          .venv/bin/python -m unittest -v
-          ./labels.py --version
+      - name: Run offline tests
+        run: .venv/bin/python -m unittest -v
       - name: Install the wheel and test entry points
         if: github.event_name == 'pull_request'
         run: .venv/bin/python scripts/check_package.py

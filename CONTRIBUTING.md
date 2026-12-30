@@ -20,7 +20,6 @@ With the environment prepared, run the same quick checks used for pull requests.
 .venv/bin/ruff check .
 npm run check
 .venv/bin/python -m unittest -v
-./labels.py --version
 .venv/bin/python scripts/check_package.py
 ```
 
@@ -58,7 +57,7 @@ Use the [Actions tab](https://github.com/jasperjonker/p-touch/actions/workflows/
 
 | Area | Files under `src/ptouch/` |
 | --- | --- |
-| Commands and launchers | `cli.py` and `__main__.py`. The root `labels.py` forwards legacy calls to uv. |
+| Commands and launchers | `cli.py` and `__main__.py` |
 | Layout and rendering | `design.py`, `artwork.py`, `fonts.py`, `templates.py` and `numbering.py` |
 | Tape geometry, job preparation and printing | `media.py`, `jobs.py`, `raster.py` and `printer.py` |
 | Desktop window, preview and storage | `studio.py`, `preview.py` and `library.py` |
