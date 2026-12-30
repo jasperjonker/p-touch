@@ -1,6 +1,5 @@
 let page = 0,
-  editingRange = null,
-  lastRange = null;
+  editingRange = null;
 const numberedItem = () => doc.items.find((i) => i.numbering);
 const seriesCount = (n) => Math.floor(Math.abs(n.end - Number(n.start)) / n.step) + 1;
 function seriesValue(n, index) {
@@ -12,27 +11,29 @@ function seriesValue(n, index) {
 }
 function updateSequence() {
   const n = numberedItem()?.numbering;
-  if (n !== lastRange) {
-    lastRange = n;
-    page = 0;
-  }
-  $("sequence").hidden = !n;
-  $("copiesTitle").textContent = n ? "Copies each" : "Copies";
-  $("export").title = n ? "Export the displayed label only" : "Export monochrome PNG";
-  const count = n ? seriesCount(n) : 1;
-  const total = count * Number($("copies").value);
+  const count = pageCount(doc);
+  const total = labelCount({ doc, copies: Number($("copies").value) });
+  page = Math.max(0, Math.min(page, count - 1));
+  $("sequence").hidden = !n && !doc.batch;
+  $("copiesTitle").textContent = doc.batch?.copiesField
+    ? "Multiply"
+    : n || doc.batch
+      ? "Copies each"
+      : "Copies";
+  $("export").title = n || doc.batch ? "Export the displayed label only" : "Export monochrome PNG";
   $("print").innerHTML = icon("print") + (total > 1 ? "Print " + total : "Print");
-  if (!n) return;
-  $("editRange").textContent =
-    n.start +
-    " → " +
-    (Number(n.start) + (count - 1) * n.step * (n.end >= Number(n.start) ? 1 : -1));
+  if (!n && !doc.batch) return;
+  $("editRange").textContent = doc.batch
+    ? "Edit batch"
+    : n.start +
+      " → " +
+      (Number(n.start) + (count - 1) * n.step * (n.end >= Number(n.start) ? 1 : -1));
   $("pageNumber").textContent = page + 1 + " of " + count;
   $("firstPage").disabled = $("prevPage").disabled = page === 0;
   $("lastPage").disabled = $("nextPage").disabled = page === count - 1;
 }
 function showPage(next) {
-  page = Math.max(0, Math.min(next, seriesCount(numberedItem().numbering) - 1));
+  page = Math.max(0, Math.min(next, pageCount(doc) - 1));
   render();
   layers();
   inspector();
@@ -126,6 +127,7 @@ function setupSequence() {
     const n = rangeExample();
     if ($("applyRange").disabled) return;
     snapshot();
+    page = 0;
     editingRange.item.numbering = n;
     editingRange.item.value = seriesValue(n, 0);
     $("numberDialog").close();
@@ -138,7 +140,7 @@ function setupSequence() {
     $("numberDialog").close();
     refresh();
   };
-  $("editRange").onclick = () => openRange(numberedItem());
+  $("editRange").onclick = () => (doc.batch ? openBatch() : openRange(numberedItem()));
   $("firstPage").onclick = () => showPage(0);
   $("prevPage").onclick = () => showPage(page - 1);
   $("nextPage").onclick = () => showPage(page + 1);

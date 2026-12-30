@@ -1,0 +1,90 @@
+{
+  "format": "ptouch-labels",
+  "version": 1,
+  "design": {
+    "name": "Cable pairs",
+    "items": [
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "A",
+        "font": "Sans",
+        "size": 12,
+        "bold": true,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "field": "id",
+        "id": "label"
+      }
+    ],
+    "layout": "row",
+    "gap": 1,
+    "align": "center",
+    "margin": 1,
+    "length": 40,
+    "border": false,
+    "tapeWidth": 9,
+    "copies": 1,
+    "quality": true,
+    "page": 0,
+    "batch": {
+      "columns": [
+        {
+          "id": "id",
+          "name": "ID"
+        },
+        {
+          "id": "copies",
+          "name": "Copies"
+        }
+      ],
+      "rows": [
+        {
+          "id": "row-1",
+          "cells": [
+            "A",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-2",
+          "cells": [
+            "B",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-3",
+          "cells": [
+            "C",
+            "2"
+          ],
+          "selected": true
+        }
+      ],
+      "source": "cables.csv",
+      "sheet": "",
+      "key": "id",
+      "copiesField": "copies"
+    },
+    "selectedId": "label",
+    "template": {
+      "kind": "wrap",
+      "diameter": 6,
+      "overlap": 5,
+      "repeat": true
+    },
+    "cut": {
+      "mode": "pair",
+      "interval": 2,
+      "mirror": false
+    }
+  }
+}

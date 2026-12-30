@@ -5,15 +5,19 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ptouch import printer
 from ptouch.design import compose, measure
 from ptouch.jobs import prepare_job, submit_confirmed
 from ptouch.media import DPM, FEED
+from ptouch.numbering import Records
 from ptouch.raster import raster
+from ptouch.resources import example
 from ptouch.templates import simple_document
+from ptouch.usb_transport import Port
 
+PORT = Port("TEST", "cups", "/fake/printer", "PT-P950NW")
 READY = {
     "width": 9,
     "ink": "Black",
@@ -114,6 +118,22 @@ class Jobs(unittest.TestCase):
             with self.subTest(copies=copies), self.assertRaisesRegex(ValueError, "copies"):
                 prepare_job([dict(one, copies=copies)], 9)
 
+    def test_review_reads_exact_queued_raster_for_each_layout_without_advancing_submission(self):
+        cables, asset = example("cables"), example("equipment")
+        asset["cut"] = {"mode": "full", "mirror": True}
+        for high_res in (False, True):
+            job = prepare_job([entry(cables), entry(asset)], 9, high_res=high_res)
+            with job.stream:
+                self.assertEqual([r.first for r in job.review], [0, 2, 4, 6, 7, 8])
+                self.assertEqual(job.review[3].codes, ("SN-0042",))
+                for i in (5, 0, 2, 3, 1, 4):
+                    expected, _ = Records(cables if i < 3 else asset).render(i % 3, 9, high_res)
+                    if i >= 3:
+                        expected = ImageOps.mirror(expected)
+                    self.assertEqual(job.artwork(i), expected)
+                    self.assertEqual(job.stream.tell(), 0)
+                self.assertEqual(job.stream.read(202), bytes(200) + b"\x1b@")
+
     def test_confirmation_rechecks_device(self):
         job = prepare_job([entry(simple_document())], 9, high_res=True)
         send = Mock(return_value="receipt")
@@ -140,7 +160,10 @@ class Jobs(unittest.TestCase):
     def test_cli_copies_use_one_raw_job(self):
         image = Image.new("1", (200, 128), 255)
         image.putpixel((100, 50), 0)
-        with patch.object(printer, "usb_device"), patch("ptouch.printer.subprocess.run") as run:
+        with (
+            patch.object(printer, "usb_device", return_value=PORT),
+            patch("ptouch.printer.subprocess.run") as run,
+        ):
             run.return_value = subprocess.CompletedProcess([], 0, b"receipt\n", b"")
             self.assertEqual(printer.submit(image, 9, 3), "receipt")
             run.assert_called_once()
@@ -150,7 +173,7 @@ class Jobs(unittest.TestCase):
 
 class DeviceErrors(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.object(printer, "usb_device", return_value="/fake/printer"))
+        self.enterContext(patch.object(printer, "usb_device", return_value=PORT))
         self.run = self.enterContext(patch("ptouch.printer.subprocess.run"))
         self.open = self.enterContext(patch("ptouch.printer.open", create=True))
 

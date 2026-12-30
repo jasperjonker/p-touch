@@ -26,7 +26,7 @@ class PackageTests(unittest.TestCase):
     def test_editor_assets(self):
         html = editor_html()
         self.assertIn("P-touch Labels", html)
-        self.assertIn("window.webkit", html)
+        self.assertIn("window.qt.webChannelTransport", html)
         self.assertNotIn("/*studio.", html)
         self.assertNotIn("<script src=", html)
 

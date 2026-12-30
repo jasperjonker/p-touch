@@ -1,0 +1,209 @@
+{
+  "format": "ptouch-labels",
+  "version": 1,
+  "design": {
+    "name": "Inventory",
+    "items": [
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "0042",
+        "font": "Sans",
+        "size": 12,
+        "bold": true,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "field": "id",
+        "id": "label",
+        "role": "serial",
+        "locked": true,
+        "maxSize": 10
+      },
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "Pump A",
+        "font": "Sans",
+        "size": 12,
+        "bold": false,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "field": "name",
+        "id": "name",
+        "minSize": 8,
+        "role": "deviceName"
+      },
+      {
+        "kind": "qr",
+        "id": "qr",
+        "x": 0,
+        "y": 0,
+        "vertical": "center",
+        "format": "qr",
+        "rotation": 0,
+        "size": 7.4,
+        "ecc": "M",
+        "version": 0,
+        "value": "0042",
+        "role": "serialQR",
+        "linked": true,
+        "sourceId": "label",
+        "locked": true
+      }
+    ],
+    "layout": "row",
+    "gap": 1,
+    "align": "center",
+    "margin": 1,
+    "length": 50,
+    "border": false,
+    "tapeWidth": 9,
+    "copies": 1,
+    "quality": true,
+    "page": 0,
+    "batch": {
+      "columns": [
+        {
+          "id": "id",
+          "name": "ID"
+        },
+        {
+          "id": "name",
+          "name": "Name"
+        },
+        {
+          "id": "copies",
+          "name": "Copies"
+        }
+      ],
+      "rows": [
+        {
+          "id": "row-1",
+          "cells": [
+            "0042",
+            "Pump A",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-2",
+          "cells": [
+            "0043",
+            "Pump B",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-3",
+          "cells": [
+            "0044",
+            "Pump C",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-4",
+          "cells": [
+            "0045",
+            "Pump D",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-5",
+          "cells": [
+            "0046",
+            "Pump E",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-6",
+          "cells": [
+            "0047",
+            "Pump F",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-7",
+          "cells": [
+            "0048",
+            "Pump G",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-8",
+          "cells": [
+            "0049",
+            "Pump H",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-9",
+          "cells": [
+            "0050",
+            "Pump I",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-10",
+          "cells": [
+            "0051",
+            "Pump J",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-11",
+          "cells": [
+            "0052",
+            "Pump K",
+            "2"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-12",
+          "cells": [
+            "0053",
+            "Pump L",
+            "2"
+          ],
+          "selected": true
+        }
+      ],
+      "source": "inventory.csv",
+      "sheet": "",
+      "key": "id",
+      "copiesField": "copies"
+    },
+    "selectedId": "label",
+    "cut": {
+      "mode": "pair"
+    }
+  }
+}

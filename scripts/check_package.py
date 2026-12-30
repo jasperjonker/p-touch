@@ -33,23 +33,28 @@ def check(folder: Path, editor: bool) -> None:
     run("uv", "build", "--out-dir", folder, cwd=ROOT)
     (wheel,) = folder.glob("*.whl")
     venv = folder / "installed"
-    python = venv / "bin" / "python"
+    commands = venv / ("Scripts" if os.name == "nt" else "bin")
+    python = commands / ("python.exe" if os.name == "nt" else "python")
     run("uv", "venv", "--python", sys.executable, venv)
     run("uv", "pip", "install", "--python", python, wheel)
     run("uv", "pip", "check", "--python", python)
     for command in ("ptouch", "p-touch"):
-        run(venv / "bin" / command, "--version")
+        run(commands / (command + (".exe" if os.name == "nt" else "")), "--version")
     # Exercise the same package contracts as the checkout tests, but in a
     # directory containing only the installed files and the copied test.
     shutil.copy(ROOT / "tests" / "test_package.py", folder)
     run(python, "-m", "unittest", "-v", "test_package.py")
     if editor:
-        script = shutil.copy(ROOT / "scripts" / "check_window.py", folder)
-        run(python, script)
+        for name in ("check_loopback", "check_rendering"):
+            shutil.copy(ROOT / "scripts" / f"{name}.py", folder)
+        for name in ("build_trials.py", "trials.html", "check_window.py", "check_trials.py"):
+            shutil.copy(ROOT / "scripts" / name, folder)
+        for name in ("check_window.py", "check_trials.py"):
+            run(python, folder / name)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--editor", action="store_true", help="Also run the simulated GTK window")
+    parser.add_argument("--editor", action="store_true", help="Also run the simulated Qt window")
     with TemporaryDirectory(prefix="ptouch-wheel-") as temp:
         check(Path(temp), parser.parse_args().editor)

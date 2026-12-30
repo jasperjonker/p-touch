@@ -5,7 +5,7 @@ import re
 import barcode
 import segno
 import zxingcpp
-from PIL import Image
+from PIL import Image, ImageOps
 
 LINEAR = {"code93": zxingcpp.Code93, "itf": zxingcpp.ITF, "codabar": zxingcpp.Codabar}
 MATRIX = {
@@ -103,10 +103,33 @@ def matrix(item, value):
     return Image.fromarray(code.to_image())
 
 
-def linear(sym, value):
-    """Return one row of bars and the exact text for the optional caption."""
+RETAIL_DIGITS = {"ean13": 12, "ean8": 7, "upca": 11}
+DATABAR = {"databar-expanded": zxingcpp.DataBarExp, "databar-stacked": zxingcpp.DataBarExpStk}
+BARS = {*LINEAR, "code128", "code39", *RETAIL_DIGITS, *DATABAR}
+
+
+def _databar(sym, value):
+    digits = value.removeprefix("(01)")
+    if len(digits) != 14 or not digits.isdigit():
+        raise ValueError(
+            "Use a 14-digit GTIN including its check digit, optionally prefixed by (01)."
+        )
+    # Reject an incorrect check digit instead of letting the encoder silently replace it.
+    total = sum(int(d) * (1 if i % 2 else 3) for i, d in enumerate(digits[:-1]))
+    expected = -total % 10
+    if int(digits[-1]) != expected:
+        raise ValueError(f"Incorrect GTIN check digit. Expected {expected}.")
+    caption = "(01)" + digits
+    symbol = zxingcpp.create_barcode(caption, DATABAR[sym])
+    return ImageOps.expand(Image.fromarray(symbol.to_image()), (10, 2), 255), caption
+
+
+def linear(sym, value, *, zero_fill=False):
+    """Return the bar pattern (all rows for stacked symbols) and exact caption."""
     if not value.isascii() or not value.isprintable() or len(value) > 160:
         raise ValueError("Use up to 160 printable ASCII characters for a linear barcode.")
+    if sym in DATABAR:
+        return _databar(sym, value)
     if sym in LINEAR:
         if sym == "itf" and (not value.isdigit() or len(value) < 4 or len(value) % 2):
             raise ValueError("Enter an even number of digits (at least four) for ITF.")
@@ -120,7 +143,9 @@ def linear(sym, value):
         return bars.crop((0, 0, bars.width, 1)), value
     if sym not in ("code128", "code39", "ean13", "ean8", "upca"):
         raise ValueError("Unsupported barcode.")
-    n = {"ean13": 13, "ean8": 8, "upca": 12}.get(sym)
+    n = RETAIL_DIGITS[sym] + 1 if sym in RETAIL_DIGITS else None
+    if zero_fill and n and value.isdigit():
+        value = value.zfill(n - 1)
     if n and (not value.isdigit() or len(value) not in (n - 1, n)):
         raise ValueError(f"Enter {n - 1} digits, or {n} including the check digit.")
     if sym == "code39" and any(

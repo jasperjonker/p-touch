@@ -1,0 +1,109 @@
+{
+  "format": "ptouch-labels",
+  "version": 1,
+  "design": {
+    "name": "Equipment ID",
+    "items": [
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "SN-0042",
+        "font": "Sans",
+        "size": 12,
+        "bold": true,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "id": "serial",
+        "role": "serial",
+        "maxSize": 10,
+        "locked": true
+      },
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "Pump A",
+        "font": "Sans",
+        "size": 12,
+        "bold": false,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "field": "name",
+        "id": "label",
+        "minSize": 8,
+        "role": "deviceName"
+      },
+      {
+        "kind": "qr",
+        "id": "qr",
+        "x": 0,
+        "y": 0,
+        "vertical": "center",
+        "format": "qr",
+        "rotation": 0,
+        "size": 7.4,
+        "ecc": "M",
+        "version": 0,
+        "value": "SN-0042",
+        "role": "serialQR",
+        "linked": true,
+        "sourceId": "serial",
+        "locked": true
+      }
+    ],
+    "layout": "row",
+    "gap": 1.5,
+    "align": "center",
+    "margin": 1,
+    "length": 50,
+    "border": false,
+    "tapeWidth": 9,
+    "copies": 1,
+    "quality": true,
+    "page": 0,
+    "batch": {
+      "columns": [
+        {
+          "id": "name",
+          "name": "Name"
+        }
+      ],
+      "rows": [
+        {
+          "id": "row-1",
+          "cells": [
+            "Pump A"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-2",
+          "cells": [
+            "Water pump"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-3",
+          "cells": [
+            "Cooling pump"
+          ],
+          "selected": true
+        }
+      ],
+      "source": "equipment.csv",
+      "sheet": "",
+      "key": "name"
+    },
+    "selectedId": "label"
+  }
+}

@@ -1,72 +1,45 @@
 # P-touch Labels
 
-Design and print labels on Linux with a **Brother PT-P950NW** over USB or Wi-Fi. Create a cable wrap, number a batch or combine different designs in one print job. You can edit and export a label before connecting a printer.
+Design a label, check what each code contains and plan the cuts before using any tape. One editor handles a quick drawer label, a fixed-size equipment ID and a whole spreadsheet of cable labels. The first printer profile is the **Brother PT-P950NW**.
 
-## 1. Install the Linux prerequisites
+**Development build.** The Linux bundle has passed offline editor checks on five distributions. A real Linux USB status check identified the cassette and matching print queue. Native builds passed offline checks on Windows Server 2025 and macOS 26. Physical printing, finishing, desktop installation and comparisons with Brother still need [qualification](docs/qualification.md). Use saved proofs to review work offline.
 
-Start with Python 3.11 or newer. Choose the command for your distribution. These packages provide GTK 4, WebKitGTK 6, Liberation fonts and the tools needed to build Python bindings.
+![Equipment ID on 50 × 9 mm tape. The QR code is linked to SN-0042.](docs/editor.png)
 
-**Fedora 45**
+## Try it without a printer
 
-```sh
-sudo dnf install gcc pkgconf-pkg-config python3-devel glib2-devel libffi-devel cairo-devel \
-  cairo-gobject-devel gobject-introspection gtk4 webkitgtk6.0 fontconfig \
-  liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts
-```
-
-**Ubuntu 24.04 or 26.04 LTS and Debian 13**
+From an extracted Linux bundle, open `ptouch-labels/ptouch --offline`. From this checkout, use [uv](https://docs.astral.sh/uv/getting-started/installation/) with the [desktop prerequisites](docs/installation.md). For a source install on macOS 26, see the [Apple Silicon launch instructions](CONTRIBUTING.md#development).
 
 ```sh
-sudo apt update
-sudo apt install gcc pkg-config python3-dev python3-venv libgirepository-2.0-dev libffi-dev \
-  libcairo2-dev gir1.2-gtk-4.0 gir1.2-webkit-6.0 fontconfig fonts-liberation
+uv sync --locked
+uv run --no-sync ptouch --offline
 ```
 
-**Arch Linux**
+Type **M3 washers** directly on the label. Open **Tape & size** and choose **9 mm**. The optional **Compact** button offers 29.5 mm at 12 pt. Choose **Printer dots** to inspect the print raster or **PNG** to export the current label. For a more involved example, choose **Templates** and open an editable project.
+
+| Try | Look for |
+| --- | --- |
+| [Equipment ID](src/ptouch/examples/equipment.ptouch) | Three device names fit at one size. The serial and linked QR stay in place on a 50 × 9 mm label. |
+| [Cable pairs](src/ptouch/examples/cables.ptouch) | Open **Cuts** to see A, A, B, B, C, C on three strips. Choose **Save proof** to review the whole run in a browser. |
+| [Patch panel](src/ptouch/examples/patch-panel.ptouch) | Five slots on one 77 mm strip. The third is intentionally empty. |
+| [Asset tags](src/ptouch/examples/asset-tags.ptouch) | A 24 mm logo label with a linked QR. Open with a different cassette to try **Adapt copy**. |
+| [Inventory](src/ptouch/examples/inventory.ptouch) | Go to row seven, choose **Quick label**, type something else and resume the batch. Try [refreshing the saved data](docs/usage.md#refresh-a-saved-batch). |
+
+Use **Save** for a local design and **Save file** to share an editable `.ptouch` file with its images and rows. **Library → Open .ptouch or .lbx** also converts [Brother labels](docs/import-compatibility.md) with a review step. No account or cloud connection is required.
+
+The `ptouch` and `p-touch` commands also work without opening a window. These commands create files without contacting a printer.
 
 ```sh
-sudo pacman -Syu --needed base-devel python glib2-devel libffi cairo gobject-introspection-runtime \
-  gtk4 webkitgtk-6.0 fontconfig ttf-liberation
+ptouch "M3 washers" --width 9 --preview label.png
+ptouch --open src/ptouch/examples/cables.ptouch --proof cables.html
+ptouch --open src/ptouch/examples/inventory.ptouch --page 7 --preview row7.png
 ```
 
-## 2. Install P-touch
+## Guides
 
-Download or clone the [P-touch repository](https://github.com/jasperjonker/p-touch). From the directory containing `pyproject.toml`, run these commands with [uv](https://docs.astral.sh/uv/getting-started/installation/).
-
-```sh
-uv tool install .
-ptouch
-```
-
-Prefer pip or want to run from the checkout? See [Installation](docs/installation.md).
-
-## 3. Preview a label
-
-Choose **Templates → Simple text** to start with `P-Touch`. Set **Tape width** to **9 mm** and keep the sample text or type your own. **Fit text to tape** adjusts the type size. Choose **Export PNG** to save a monochrome preview.
-
-You can also make the same preview from a terminal. Supplying the tape width keeps this command offline.
-
-```sh
-ptouch "P-Touch" --width 9 --preview label.png
-```
-
-![P-touch editor showing P-Touch fitted to 9 mm tape while offline](docs/editor.png)
-
-## 4. Connect a printer
-
-USB is the default. Follow the [USB and CUPS setup](docs/printing.md#set-up-cups) or click **USB** next to **Refresh** and choose **Wi-Fi**. The editor searches automatically. Select your printer or enter its IPv4 address or hostname, then choose **Connect**.
-
-To [check Wi-Fi](docs/printing.md#connect-over-wi-fi) without printing, replace the example address with your printer’s address.
-
-```sh
-ptouch --host 192.168.1.50 --status
-```
-
-## Where to go next
-
-- [Edit designs and use templates](docs/usage.md) for cable labels, QR codes, numbered runs and shortcuts.
-- [Print labels](docs/printing.md) with the right tape, print quality and queue settings.
-- [Troubleshoot a problem](docs/troubleshooting.md) with installation, tape, cutting or a submitted job.
-- [Contribute](CONTRIBUTING.md) to run the checks or change the editor.
-
-**Upgrading from an earlier checkout?** Simple labels now share the editor’s Liberation Sans Bold and automatic sizing. Command line lettering and automatic cut lengths can change. Printing checks live status even with a supplied width. See the [upgrade notes](docs/installation.md#upgrading).
+- [Install, upgrade or return to the previous desktop](docs/installation.md)
+- [Edit on the label, map data and make technical layouts](docs/usage.md)
+- [Connect a printer, choose cuts and review a job](docs/printing.md)
+- [Recover from a problem](docs/troubleshooting.md)
+- [Compare the workflows with Brother](docs/comparison.md)
+- [Run checks and build a desktop package](CONTRIBUTING.md)

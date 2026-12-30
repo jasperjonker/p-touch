@@ -4,10 +4,12 @@ import os
 import select
 import subprocess
 import time
-from pathlib import Path
 
-from .media import DPM, FEED, TAPE, supports_high_res
+from platformdirs import user_config_path
+
+from .media import DPM, FEED, PROFILE, TAPE, supports_high_res
 from .raster import raster
+from .usb_transport import direct_spool, direct_status, select_port
 
 # Keep the original printer imports available to existing scripts.
 __all__ = [
@@ -26,128 +28,25 @@ __all__ = [
 ]
 
 QUEUE = os.environ.get("PTOUCH_QUEUE", "PT-P950NW")
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ptouch-labels"
+CONFIG = user_config_path("ptouch-labels", appauthor=False)
 SERIAL_FILE = CONFIG / "printer-serial.txt"
-COLORS = {
-    1: ("White", "#ffffff"),
-    2: ("Other", None),
-    3: ("Clear", "#e2e7ea"),
-    4: ("Red", "#d52227"),
-    5: ("Blue", "#1454b6"),
-    6: ("Yellow", "#ffdf30"),
-    7: ("Green", "#1d9b62"),
-    8: ("Black", "#121315"),
-    9: ("Clear", "#65717b"),
-    10: ("Gold", "#c7a650"),
-    32: ("Matte white", "#fafafa"),
-    33: ("Matte clear", "#e1e7eb"),
-    34: ("Matte silver", "#b6babe"),
-    35: ("Satin gold", "#cfb671"),
-    36: ("Satin silver", "#c9cbcf"),
-    48: ("Dark blue", "#11397b"),
-    49: ("Dark red", "#ad1525"),
-    64: ("Fluorescent orange", "#ff7435"),
-    65: ("Fluorescent yellow", "#edff26"),
-    80: ("Berry pink", "#f39fc0"),
-    81: ("Light gray", "#cacaca"),
-    82: ("Lime green", "#c3ed61"),
-    96: ("Yellow", "#fdde52"),
-    97: ("Pink", "#ee9bb5"),
-    98: ("Blue", "#3280c7"),
-    112: ("White", "#fff"),
-    144: ("White", "#fff"),
-    145: ("Yellow", "#ffdf30"),
-    240: ("Cleaning", None),
-    241: ("Stencil", None),
-    255: ("Incompatible", None),
-}
-MEDIA = {
-    0: "No tape",
-    1: "Laminated",
-    3: "Non-laminated",
-    4: "Fabric",
-    17: "Heat shrink 2:1",
-    19: "FLe",
-    20: "Flexible ID",
-    21: "Satin",
-    23: "Heat shrink 3:1",
-    255: "Incompatible",
-}
-ERRORS = [
-    "No cassette",
-    "Tape empty",
-    "Cutter jam",
-    "Weak battery",
-    "In use",
-    "Error 1.5",
-    "Check adapter voltage",
-    "Error 1.7",
-    "Wrong tape",
-    "Buffer full",
-    "Communication error",
-    "Communication buffer full",
-    "Cover open",
-    "Overheating",
-    "Mark not detected",
-    "System error",
-]
+decode = PROFILE.decode
 
 
-def decode(pkt):
-    if len(pkt) != 32 or not pkt.startswith(b"\x80\x20B0p"):
-        raise ValueError("Unexpected printer status.")
-    errors = [m for i, m in enumerate(ERRORS) if (pkt[8] | pkt[9] << 8) & (1 << i)]
-    if pkt[7]:
-        errors.append(f"Extended error {pkt[7]:02X}")
-    if pkt[19] == 1:
-        errors.append("Printing")
-    if pkt[11] not in (1, 3, 20) or pkt[10] not in TAPE or max(pkt[24:26]) >= 240:
-        errors.append("Load standard TZe tape")
-    ink, fg = COLORS.get(pkt[25], ("Unknown", None))
-    tape, bg = COLORS.get(pkt[24], ("Unknown", None))
-    if not fg or not bg or fg == bg:
-        fg, bg = "#111111", "#ffffff"
-    return {
-        "width": pkt[10],
-        "media": MEDIA.get(pkt[11], "Other"),
-        "ink": ink,
-        "tape": tape,
-        "fg": fg,
-        "bg": bg,
-        "power": {
-            0: "Full battery",
-            1: "Half battery",
-            2: "Low battery",
-            3: "Charge battery",
-            4: "AC power",
-        }.get(pkt[6], "Power unknown"),
-        "error": ", ".join(errors),
-    }
+def usb_device(serial=None):
+    if serial is None:
+        serial = os.environ.get("PTOUCH_SERIAL")
+        if not serial and SERIAL_FILE.is_file():
+            serial = SERIAL_FILE.read_text().strip()
+    return select_port(serial, QUEUE)
 
 
-def usb_device():
-    # Neither an offline PNG nor a simulated editor should read local printer settings.
-    serial = os.environ.get("PTOUCH_SERIAL")
-    if not serial and SERIAL_FILE.is_file():
-        serial = SERIAL_FILE.read_text().strip()
-    devices = []
-    for lp in Path("/sys/class/usbmisc").glob("lp*"):
-        device = lp / "device"
-        if "MDL:PT-P950NW;" in (device / "ieee1284_id").read_text() and (
-            not serial or (device / "../serial").read_text().strip() == serial
-        ):
-            devices.append(Path("/dev/usb") / lp.name)
-    if len(devices) > 1:
-        raise ValueError("Select one PT-P950NW using PTOUCH_SERIAL.")
-    if devices:
-        return devices[0]
-    raise ValueError("Connect the PT-P950NW by USB and turn it on.")
-
-
-def status():
+def status(serial=None):
     """Read the cassette only while the print queue is idle."""
     try:
-        return _read_device()
+        port = usb_device(serial)
+        device = _read_device(port) if port.backend == "cups" else direct_status(port)
+        return {**device, "unit": port.serial, "queue": port.queue, "backend": port.backend}
     except PermissionError as exc:
         raise ValueError(
             "USB access denied. Check the printer access rule and reconnect the printer."
@@ -160,13 +59,15 @@ def status():
         raise ValueError("The print queue did not respond. Check CUPS and refresh.") from exc
 
 
-def _read_device():
-    node = usb_device()
+def _read_device(port):
+    node = port.path
     jobs = subprocess.run(
-        ["/usr/bin/lpstat", "-o", QUEUE], capture_output=True, timeout=4, check=False
+        ["/usr/bin/lpstat", "-o", port.queue], capture_output=True, timeout=4, check=False
     )
     if jobs.returncode:
-        raise ValueError(f"Cannot read the {QUEUE} queue. Check the printer name and CUPS setup.")
+        raise ValueError(
+            f"Cannot read the {port.queue} queue. Check the printer name and CUPS setup."
+        )
     if jobs.stdout.strip():
         raise ValueError("Wait for the print queue to finish, then refresh.")
     with open(node, "r+b", buffering=0, opener=lambda p, f: os.open(p, f | os.O_NONBLOCK)) as dev:
@@ -212,12 +113,16 @@ class SubmissionUncertain(OSError):
     """The job may have reached the printer. Repeating it could print duplicate labels."""
 
 
-def spool(**source):
-    usb_device()
+def spool(*, serial=None, queue=None, **source):
+    port = usb_device(serial)
+    if queue is not None and queue != port.queue:
+        raise ValueError("USB queue changed. Refresh the selected printer before printing.")
+    if port.backend != "cups":
+        return direct_spool(port, **source)
     missing = "No receipt from CUPS. Check the system print queue before retrying."
     try:
         result = subprocess.run(
-            ["/usr/bin/lp", "-d", QUEUE, "-o", "raw", "-n", "1", "-t", "P-touch label", "-"],
+            ["/usr/bin/lp", "-d", port.queue, "-o", "raw", "-n", "1", "-t", "P-touch label", "-"],
             **source,
             capture_output=True,
             timeout=60,
