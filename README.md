@@ -2,7 +2,7 @@
 
 Design a label, check what each code contains and plan the cuts before using any tape. One editor handles a quick drawer label, a fixed-size equipment ID and a whole spreadsheet of cable labels. The first printer profile is the **Brother PT-P950NW**.
 
-**Development build.** The Linux bundle has passed offline editor checks on five distributions. A real Linux USB status check identified the cassette and matching print queue. Windows and macOS builds, physical printing, finishing and comparisons with Brother still need [qualification](docs/qualification.md). Use saved proofs to review work offline.
+**Development build.** The Linux bundle has passed offline editor checks on five distributions. A real Linux USB status check identified the cassette and matching print queue. Native builds passed offline checks on Windows Server 2025 and macOS 26. Physical printing, finishing, desktop installation and comparisons with Brother still need [qualification](docs/qualification.md). Use saved proofs to review work offline.
 
 ![Equipment ID on 50 × 9 mm tape. The QR code is linked to SN-0042.](docs/editor.png)
 
@@ -15,7 +15,7 @@ uv sync --locked
 uv run --no-sync ptouch --offline
 ```
 
-Type **M3 washers** directly on the label. Open **Tape & size** and choose **9 mm**. The optional **Compact** button offers 29.5 mm at 12 pt. Select **PNG** to export the current label. For a more involved example, choose **Templates** and open an editable project.
+Type **M3 washers** directly on the label. Open **Tape & size** and choose **9 mm**. The optional **Compact** button offers 29.5 mm at 12 pt. Choose **Printer dots** to inspect the print raster or **PNG** to export the current label. For a more involved example, choose **Templates** and open an editable project.
 
 | Try | Look for |
 | --- | --- |

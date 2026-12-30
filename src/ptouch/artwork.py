@@ -44,26 +44,33 @@ def lettering(item, value, scale=1):
     return tile
 
 
-def bars(item, value):
+def bars(item, value, scale=1):
     row, caption = linear(item["format"], value, zero_fill=item.get("zeroFill", False))
     module = int(item["module"])
     width = row.width * module
     height = dots(item["height"])
     if not 2 <= module <= 12 or width > dots(500) or not 12 <= height <= dots(36):
         raise ValueError("Adjust the barcode height or module width.")
-    result = Image.new("L", (width, height), 255)
+    result = Image.new("L", (width * scale, height * scale), 255)
     result.info["codeValue"] = caption
     if item.get("caption"):
-        label = lettering({"font": "Mono", "size": item.get("captionSize", 6)}, caption)
+        caption_font = {"font": "Mono", "size": item.get("captionSize", 6)}
+        label = lettering(caption_font, caption)
         if label.width > width or height - label.height < 20:
             raise ValueError("Reduce caption size or increase barcode height.")
-        result.paste(label, ((width - label.width) // 2, height - label.height))
+        ink = label
+        if scale > 1:
+            ink = lettering(caption_font, caption, scale).resize(
+                (label.width * scale, label.height * scale), Image.Resampling.LANCZOS
+            )
+        result.paste(ink, ((width - label.width) // 2 * scale, (height - label.height) * scale))
         height -= label.height + 5
     bar_height = height if row.height == 1 else row.height * module
     if bar_height > height:
         raise ValueError("Allow more barcode height, reduce the bar width or hide the caption.")
     result.paste(
-        row.resize((width, bar_height), Image.Resampling.NEAREST), (0, (height - bar_height) // 2)
+        row.resize((width * scale, bar_height * scale), Image.Resampling.NEAREST),
+        (0, (height - bar_height) // 2 * scale),
     )
     return result
 
@@ -97,7 +104,7 @@ def tile_for(item, scale=1):
     if kind == "text":
         tile = lettering(item, value, scale)
     elif kind == "barcode":
-        tile = bars(item, value)
+        tile = bars(item, value, scale)
     elif kind == "qr":
         symbol = matrix(item, value)
         # Never drop to one dot implicitly when a larger payload changes the grid.

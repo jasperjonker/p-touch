@@ -283,7 +283,39 @@ def _template_box(boxes):
     }
 
 
-def compose(doc, width, *, batch_length=None, high_res=False, row_widths=None, draw_fixed=tile_for):
+def _overlay(canvas, ink, x, y):
+    area = (x, y, x + ink.width, y + ink.height)
+    canvas.paste(ImageChops.darker(canvas.crop(area), ink), area)
+
+
+def _has_type(item):
+    return item["kind"] == "text" or (item["kind"] == "barcode" and item.get("caption", False))
+
+
+def _screen_tile(item, tile, size, target, scale):
+    """Redraw type inside its measured box. Preserve the binary edges of other artwork."""
+    if _has_type(item):
+        if scale == 1:
+            return tile.resize(target, Image.Resampling.LANCZOS)
+        source = dict(item, size=size) if size else item
+        return tile_for(source, scale=scale).resize(target, Image.Resampling.LANCZOS)
+    return (
+        tile.convert("1", dither=Image.Dither.NONE)
+        .resize(target, Image.Resampling.NEAREST)
+        .convert("L")
+    )
+
+
+def compose(
+    doc,
+    width,
+    *,
+    batch_length=None,
+    high_res=False,
+    row_widths=None,
+    draw_fixed=tile_for,
+    screen=False,
+):
     paper, printable, _ = TAPE[width]
     length, left, top, room, border, parts, warning = measure(
         doc, width, batch_length, row_widths=row_widths, draw_fixed=draw_fixed
@@ -295,12 +327,19 @@ def compose(doc, width, *, batch_length=None, high_res=False, row_widths=None, d
         ImageDraw.Draw(canvas).rectangle(
             (FEED, pad, length - FEED - 1, paper - pad - 1), outline=0, width=border
         )
+    # Only the interactive editor needs a second mask. Bound its cost even for
+    # long tape, and keep it separate from the dots used for validation and printing.
+    display = None
+    if screen and length > 0 and any(_has_type(part.item) for part in parts):
+        density = max(1, min(8, 4096 // length, math.isqrt(2_000_000 // (length * paper))))
+        display = canvas.resize((length * density, paper * density), Image.Resampling.NEAREST)
     if high_res:
         canvas = canvas.resize((length * 2, paper), Image.Resampling.NEAREST)
     boxes, errors = [], []
     for index, (item, tile, size, x, y) in enumerate(parts):
         outside = x < left or y < 0 or x + tile.width > length - left or y + tile.height > room
         if outside:
+            display = None
             if y < 0 or y + tile.height > room:
                 errors.append(
                     f"Object {index + 1} exceeds the printable height ({room / DPM:.1f} mm). Resize or move it."
@@ -323,9 +362,18 @@ def compose(doc, width, *, batch_length=None, high_res=False, row_widths=None, d
             boxes[-1]["codeValue"] = tile.info.get("codeValue", item.get("value", ""))
         if high_res:
             tile = fine_tile(item, tile, size)
-        area = (x * scale, top + y, x * scale + tile.width, top + y + tile.height)
-        canvas.paste(ImageChops.darker(canvas.crop(area), tile), area)
-    extra = {}
+        _overlay(canvas, tile, x * scale, top + y)
+        if display is not None:
+            target = (tile.width // scale * density, tile.height * density)
+            try:
+                ink = _screen_tile(item, tile, size, target, density)
+            except ValueError:
+                # A glyph can exceed the drawing limit only at screen scale.
+                # In that case show the original printer dots.
+                display = None
+            else:
+                _overlay(display, ink, x * density, (top + y) * density)
+    extra = {"screen": display} if display is not None else {}
     if doc.get("template"):
         # Freeze this exact printed page for manual editing. Retain the measured
         # coordinates before combining repeats into a single selection boundary.

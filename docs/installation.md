@@ -1,6 +1,6 @@
 # Install P-touch Labels
 
-This is a development build for the PT-P950NW. [Linux offline results](linux-checks.md) cover the standalone tar archive. Windows and macOS are native build targets awaiting tests on those systems. Local packages have no publisher signature. Use only builds you trust.
+This is a development build for the PT-P950NW. [Linux offline results](linux-checks.md) cover the standalone tar archive. Windows Server 2025 and macOS 26 passed [offline package checks](qualification.md#cross-platform-checks). Local packages have no publisher signature. Use only builds you trust.
 
 ## Linux bundle
 
@@ -57,7 +57,7 @@ sudo pacman -Syu --needed nss alsa-lib libglvnd mesa libxkbcommon-x11 libx11 lib
 
 ## Windows x64 development builds
 
-Check the [qualification record](qualification.md#cross-platform-checks) before testing. The unsigned Windows artifacts were built under Wine. The installer and command-line tests ran there. The graphical editor needs a native Windows 11 test.
+Check the [qualification record](qualification.md#cross-platform-checks) before testing. Windows Server 2025 tested the native installer, ZIP and editor. The separate local Wine build passed installer and command-line tests. The graphical editor needs a native Windows 11 test.
 
 - For a portable trial, extract `ptouch-labels-windows-x64.zip` in a new folder. Keep the entire `ptouch-labels` folder together. Open **P-touch Labels.exe**, or run `.\ptouch.exe --offline` in PowerShell from the extracted folder.
 - The per-user Inno Setup installer, `ptouch-labels-windows-x64.exe`, defaults to `%LOCALAPPDATA%\Programs\P-touch Labels`. Launch from the Start menu and remove it using Installed apps.
@@ -67,7 +67,7 @@ Check the [qualification record](qualification.md#cross-platform-checks) before 
 
 The local `ptouch-labels-macos-arm64-preview.tar.gz` is a portable test build targeting macOS 26. Its contents were inspected on Linux. It has not been launched on a Mac. It contains the Python runtime, editor, examples, guide and the FriBidi text library in `runtime/fribidi`. The launchers set the library path for their own process. Its launchers are unsigned. Extract it into an empty directory and keep the files together. On a trusted test system, use **P-touch Labels.command** or run `./ptouch --offline` from the extracted `ptouch-labels` directory. Use `./ptouch --verify-offline` to test with simulated devices.
 
-The separate native macOS build produces a package for `/Applications/P-touch Labels.app`. Both command names live in `Contents/MacOS`. Find the guide and example projects in `Contents/Resources`. The native package still needs testing, publisher signing and notarization before distribution.
+The separate native macOS build produces a package for `/Applications/P-touch Labels.app`. Both command names live in `Contents/MacOS`. Find the guide and example projects in `Contents/Resources`. The app ran from the expanded package on the macOS 26 runner. Interactive installation, publisher signing and notarization remain open before distribution.
 
 Do not bypass platform security checks or replace a working USB driver to try these builds. Use [the source checkout](#run-from-source) if you have a trusted development environment. Follow the [printer guide](printing.md) to check a connection separately.
 

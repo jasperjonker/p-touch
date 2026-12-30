@@ -177,7 +177,16 @@ class WindowCheck:
         self.check("!active().fit && active().size===12")
         self.edit("$('undo').click()")
         self.check("active().fit")
+        self.check("result.smooth && $('art').style.maskImage.includes(result.smooth)")
         self.snapshot("simple")
+        self.js("""window.beforeDots = JSON.stringify([doc,seq,undo.length,result.boxes]);
+            $('printerDots').click()""")
+        self.check("""$('printerDots').getAttribute('aria-pressed')==='true'
+            && $('art').style.maskImage.includes(result.png)""")
+        self.snapshot("printer-dots")
+        self.js("$('printerDots').click()")
+        self.check("""$('art').style.maskImage.includes(result.smooth)
+            && beforeDots===JSON.stringify([doc,seq,undo.length,result.boxes])""")
         self.refresh(power="Full battery")
         self.check("$('qualityInfo').textContent.includes('Standard')")
         self.refresh(media="Flexible ID")

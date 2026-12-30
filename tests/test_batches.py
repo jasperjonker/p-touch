@@ -1,9 +1,12 @@
 """Simulate physical pages, avoiding a connection to any printer."""
 
+import base64
+import io
 import unittest
 from copy import deepcopy
 
 import zxingcpp
+from PIL import Image, ImageOps
 
 from ptouch.design import compose, dots, measure
 from ptouch.finishing import Finish, finishes
@@ -28,6 +31,32 @@ def entry(doc, **options):
 
 
 class Batches(unittest.TestCase):
+    def test_mirrored_batch_screen_and_dot_view_follow_the_selected_record(self):
+        doc = dict(mapped(), cut={"mirror": True})
+        engine = Preview()
+        events = []
+
+        def run(advance):
+            while advance():
+                pass
+
+        for page in (0, 2):
+            req = entry(doc, page=page, id=page)
+            engine.render(req, run, lambda _, data: events.append(data))
+            event = events[-1]
+            self.assertFalse(event["error"])
+            with Image.open(io.BytesIO(base64.b64decode(event["png"]))) as mask:
+                export = engine.export(req)
+                self.assertEqual(mask.size, export.size)
+                self.assertEqual(
+                    mask.getchannel("A").tobytes(), ImageOps.invert(export.convert("L")).tobytes()
+                )
+            with Image.open(io.BytesIO(base64.b64decode(event["smooth"]))) as smooth:
+                _, measured = engine.series.render(page, 9, screen=True)
+                expected = ImageOps.invert(ImageOps.mirror(measured["screen"]))
+                self.assertEqual(smooth.getchannel("A").tobytes(), expected.tobytes())
+        self.assertNotEqual(events[0]["smooth"], events[1]["smooth"])
+
     def test_shorter_text_is_an_option_never_a_silent_change(self):
         def preview(design):
             events = []

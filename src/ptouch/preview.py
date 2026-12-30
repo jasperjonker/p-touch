@@ -10,10 +10,16 @@ from .jobs import numbered, plan_part
 from .media import DPM, PROFILE, supports_high_res
 
 
+def _mask(image):
+    mask = Image.new("LA", image.size)
+    mask.putalpha(ImageOps.invert(image.convert("L")))
+    return png(mask)
+
+
 def _editable(doc, width, high_res):
     """Keep a failed fit draggable. The diagnostic artwork is never used for export or printing."""
     try:
-        return compose(doc, width, high_res=high_res)
+        return compose(doc, width, high_res=high_res, screen=True)
     except ObjectError as error:
         index = error.object_index
         item = doc["items"][index]
@@ -107,11 +113,16 @@ class Preview:
                         )
                     return True
                 if series:
-                    image, info = series.render(request.get("page", 0), width, high_res)
+                    image, info = series.render(
+                        request.get("page", 0), width, high_res, screen=True
+                    )
                 else:
                     image, info = _editable(request["doc"], width, high_res)
+                display = info.pop("screen", None)
                 if request["doc"].get("cut", {}).get("mirror"):
                     image = ImageOps.mirror(image)
+                    if display is not None:
+                        display = ImageOps.mirror(display)
                     for box in info["boxes"]:
                         box["x"] = info["w"] - box["x"] - box["w"]
                 try:
@@ -140,9 +151,9 @@ class Preview:
                 except ValueError as exc:
                     info["blocked"] = str(exc)
                     info["problemRow"] = getattr(exc, "row", None)
-                mask = Image.new("RGBA", image.size, (0, 0, 0, 0))
-                mask.putalpha(ImageOps.invert(image.convert("L")))
-                send("preview", {**info, "id": self.current, "png": png(mask)})
+                if display is not None:
+                    info["smooth"] = _mask(display)
+                send("preview", {**info, "id": self.current, "png": _mask(image)})
             except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
                 send(
                     "preview",

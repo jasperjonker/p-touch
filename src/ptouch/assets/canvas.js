@@ -293,7 +293,7 @@ function setupCanvas() {
       e.ctrlKey ||
       e.altKey ||
       e.metaKey ||
-      ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)
+      ["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(e.target.tagName)
     )
       return;
     if (e.key.length === 1 && (active()?.kind === "text" || !doc.items.length) && !e.isComposing) {

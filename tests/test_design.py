@@ -103,6 +103,48 @@ class Tests(unittest.TestCase):
                 self.assertFalse(info["error"])
                 self.assertEqual(im.tobytes(), unpack(im, w).tobytes())
 
+    def test_editor_type_uses_the_printed_bounds_at_both_resolutions(self):
+        for item in (dict(text("Café"), reverse=True, rotation=90), code("code128", "TAPE-009")):
+            doc = dict(document(item), border=True)
+            for high in (False, True):
+                actual, info = compose(doc, 24, high_res=high)
+                dots_image, screen_info = compose(doc, 24, high_res=high, screen=True)
+                smooth = screen_info.pop("screen")
+                self.assertEqual(screen_info, info)
+                self.assertFalse(info["error"])
+                self.assertEqual(dots_image.tobytes(), actual.tobytes())
+                scale = smooth.width // info["w"]
+                self.assertGreater(scale, 1)
+                self.assertEqual(smooth.size, (info["w"] * scale, info["h"] * scale))
+                self.assertGreater(len(smooth.getcolors()), 2)
+                if item["kind"] == "barcode":
+                    self.assertEqual(zxingcpp.read_barcode(smooth).text, item["value"])
+
+    def test_editor_preserves_matrix_modules_and_caps_long_label_zoom(self):
+        doc = document(text(), code("datamatrix", "BBX-1"))
+        exact, info = compose(doc, 9, screen=True)
+        smooth = info["screen"]
+        box = info["boxes"][1]
+        rect = box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]
+        scale = smooth.width // exact.width
+        matrix = smooth.crop(tuple(n * scale for n in rect))
+        self.assertEqual(
+            matrix.tobytes(),
+            exact.crop(rect).convert("L").resize(matrix.size, Image.Resampling.NEAREST).tobytes(),
+        )
+        _, long = compose(dict(doc, length=500), 36, screen=True)
+        self.assertEqual(long["screen"].size, (long["w"], long["h"]))
+        _, only_code = compose(document(code("qr", "A")), 9, screen=True)
+        self.assertNotIn("screen", only_code)
+
+    def test_screen_failure_never_changes_the_print_path(self):
+        doc = document(text())
+        expected, info = compose(doc, 9)
+        with patch("ptouch.design._screen_tile", side_effect=ValueError("oversized outline")):
+            result, fallback = compose(doc, 9, screen=True)
+        self.assertEqual(fallback, info)
+        self.assertEqual(result.tobytes(), expected.tobytes())
+
     def test_barcodes(self):
         matrices = {sym: (fmt, "BBX-1") for sym, fmt in MATRIX_CODES.items()}
         databar = {

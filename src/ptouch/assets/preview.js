@@ -147,6 +147,13 @@ function canPrint() {
   $("print").disabled = !!reason;
   $("print").title = reason || "Review and print this design";
 }
+function paintArtwork() {
+  if (!result?.png) return;
+  const dots = $("printerDots").getAttribute("aria-pressed") === "true";
+  const mask = dots || !result.smooth ? result.png : result.smooth;
+  $("art").classList.toggle("dots", dots);
+  $("art").style.maskImage = 'url("data:image/png;base64,' + mask + '")';
+}
 function preview(data) {
   if (data.id !== seq) return;
   if (pendingPlacement) {
@@ -199,7 +206,7 @@ function preview(data) {
     $("sheet").style.background = live ? device.bg : "#fff";
     $("art").style.background = live ? device.fg : "#111";
     $("inlineEdit").style.color = live ? device.fg : "#111";
-    $("art").style.maskImage = 'url("data:image/png;base64,' + data.png + '")';
+    paintArtwork();
     $("measure").textContent =
       (data.w / D).toFixed(1) + (numberedItem() || doc.batch ? " mm each" : " mm");
     $("heightLabel").textContent = mm(width);

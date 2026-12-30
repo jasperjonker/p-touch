@@ -143,7 +143,7 @@ class Series:
             page["items"][i].update(minSize=size, maxSize=size)
         return page
 
-    def render(self, index, width, high_res=False):
+    def render(self, index, width, high_res=False, *, screen=False):
         for _ in self.measure_batch(width):
             pass
         length, caps, widths = self.layouts[width]
@@ -152,6 +152,7 @@ class Series:
             width,
             batch_length=length,
             high_res=high_res,
+            screen=screen,
             row_widths=widths,
             draw_fixed=self._fixed,
         )

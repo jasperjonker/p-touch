@@ -2,10 +2,12 @@
 
 ## Start on the tape
 
-1. Open `ptouch --offline` to skip the startup printer check. For a fresh label, choose **Templates → Simple text**. Type **M3 washers**. Click text to edit in place. Click away to see the printed pixels.
+1. Open `ptouch --offline` to skip the startup printer check. For a fresh label, choose **Templates → Simple text**. Type **M3 washers**. Click text to edit in place. Click away to see the fitted text.
 2. Open **Tape & size**. Choose **9 mm** or let **Auto** follow the loaded cassette. Clear **Length** for an automatic fit or choose a fixed length from 10 to 500 mm. The size above the label is the requested physical size rounded to printer dots.
 3. Open **Format** to set a font, weight, alignment and size. Use **Fit text to tape** with a minimum size for readability. A fixed size stays fixed when changing tape. Use **Insert** to add text, a QR code, artwork, boxes or lines.
 4. Select **PNG** for a 360 dpi monochrome image of the displayed label. Open **Cuts → Save proof** for an HTML review of every selected layout, the code values, copy order, proposed cuts and tape estimate. The proof is self-contained and can contain sensitive data.
+
+The canvas smooths text and barcode captions for reading at high zoom. Turn on **Printer dots** next to **Tape & size** to inspect the black-and-white dots at the current resolution. Turn it off to return to smooth editing. Switching views leaves the layout, print quality, PNG and proof unchanged.
 
 **Compact** offers a shorter automatic label with a visible type size. On 9 mm tape, the one-line **M3 washers** example goes from 55.0 mm to 29.5 mm at 12 pt. Select the offer to cap the text size, then check the label before printing. Undo restores the previous size. This only affects a simple auto-fit text label. A minimum size you set is respected. These are design lengths and exclude startup feed.
 

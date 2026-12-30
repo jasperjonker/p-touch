@@ -63,6 +63,15 @@ function setup() {
     render();
   };
   $("refresh").onclick = () => post("refresh");
+  $("printerDots").onclick = () => {
+    const button = $("printerDots");
+    const enabled = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(enabled));
+    button.title = enabled
+      ? "Return to smooth editing. This changes only the canvas."
+      : "Inspect the individual printer dots. This changes only the canvas.";
+    paintArtwork();
+  };
   $("fit").onclick = () => {
     zoom = 1;
     scale();
@@ -83,7 +92,7 @@ function setup() {
       const style = { b: "bold", i: "italic", u: "underline" }[key];
       if (style && active()?.kind === "text" && !doc.template) {
         if (
-          ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) &&
+          ["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(e.target.tagName) &&
           e.target !== $("inlineEdit") &&
           e.target !== $("content")
         )
@@ -131,7 +140,11 @@ function setup() {
       ).click();
       return;
     }
-    if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || !active() || doc.template)
+    if (
+      ["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(e.target.tagName) ||
+      !active() ||
+      doc.template
+    )
       return;
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();

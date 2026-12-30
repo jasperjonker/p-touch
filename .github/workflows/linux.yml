@@ -130,6 +130,9 @@ jobs:
           uv run --no-sync python -m unittest -v
           uv run --no-sync python scripts/check_large_batch.py
           uv run --no-sync python scripts/check_package.py --editor
+      - name: Check dropdowns across different display scales
+        if: runner.os == 'Linux'
+        run: uv run --no-sync python scripts/check_displays.py
       - name: Build and verify the standalone app offline
         run: uv run --no-sync python scripts/build_desktop.py
       - name: Keep local test packages with this workflow run
