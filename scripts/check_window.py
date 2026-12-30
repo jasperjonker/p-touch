@@ -279,13 +279,41 @@ class WindowCheck:
                 f"$('templates').click();document.querySelector('[data-preset={key}]').click()"
             )
             self.export(key)
+            if key == "asset":
+                self.edit("""$('content').value='ID-007';$('content').dispatchEvent(new Event('input'));
+                    $('trash').click()""")
+                self.check("doc.items.length===1 && active().kind==='qr' && !active().linked")
+                self.check("$('content').value==='ID-007' && !$('content').readOnly")
+                self.check("!$('print').disabled && !$('addQueue').disabled")
+                self.export("qr-only")
+                self.edit("$('undo').click()")
+                self.check("doc.items[0].linked && textSource(doc.items[0])===active()")
+                self.edit("$('redo').click()")
+                self.check("!active().linked && active().value==='ID-007'")
+            if key == "code":
+                # Keep the displayed number, even with another text object available.
+                self.edit("""add(make('text','A-01'));$('autoNumber').click();
+                    $('endNumber').value=3;$('applyRange').click();select(0);
+                    $('right').querySelector('[data-key=linked]').click();
+                    add(make('text','Other'));$('nextPage').click();select(1)""")
+                self.check("displayedValue(doc.items[0])==='A-02'")
+                self.edit("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete'}))")
+                self.check("!doc.items[0].linked && doc.items[0].value==='A-02'")
             if key == "equipment":
-                self.js("$('trash').click()")
+                self.edit("select(1);$('trash').click()")
+                self.check("active().linked && active().value==='SN-0042'")
+                self.edit("$('undo').click();select(0)")
+                self.edit("$('trash').click();select(1)")
+                self.check(
+                    "!active().linked && active().value==='SN-0042' && !$('content').readOnly"
+                )
+                # A saved design can still arrive with a missing serial and an untrusted QR value.
+                self.js("active().linked=true;refresh()")
                 self.until(READY)
                 self.check(
                     "result.error.includes('source') && $('print').disabled && $('addQueue').disabled"
                 )
-                self.edit("""select(1);$('right').querySelector('[data-key=linked]').click()""")
+                self.edit("""$('right').querySelector('[data-key=linked]').click()""")
                 self.check("!active().linked && !$('content').readOnly")
         self.check("result.w===Math.round(24*D)")
         self.snapshot("wrap")

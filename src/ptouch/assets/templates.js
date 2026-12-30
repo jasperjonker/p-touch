@@ -1,16 +1,16 @@
 // A template creates an editable design. The renderer places the linked parts
 // of wraps, flags and panel strips so an edit cannot break their spacing.
 const templates = {
-  plain: ["Simple text", "text", "One label with automatic sizing"],
-  double: ["Two lines", "text", "A title and a second line"],
-  asset: ["QR + asset ID", "qr", "Keep an ID and its code in sync"],
-  code: ["Barcode + caption", "barcode", "A scannable code and its number"],
-  wrap: ["Cable wrap", "wrap", "Size a wrap by cable diameter"],
-  flag: ["Cable flag", "flag", "The same ID on both sides"],
-  panel: ["Patch panel", "panel", "A strip of evenly spaced ports"],
-  equipment: ["Equipment ID", "qr", "Serial number, name and QR code"],
-  storage: ["Component storage", "storage", "Value, package and tolerance"],
-  power: ["Power supply", "power", "Voltage and current rating"],
+  plain: ["Simple text", "text", "Fit text to the tape width"],
+  double: ["Two lines", "text", "Label a bin and its contents"],
+  asset: ["QR + asset ID", "qr", "Link the QR code to the printed ID"],
+  code: ["Barcode + caption", "barcode", "Show the value below the bars"],
+  wrap: ["Cable wrap", "wrap", "Repeat an ID around the cable"],
+  flag: ["Cable flag", "flag", "Print the ID on both sides"],
+  panel: ["Patch panel", "panel", "Number evenly spaced ports"],
+  equipment: ["Equipment ID", "qr", "Encode a device’s serial number"],
+  storage: ["Component storage", "storage", "List value, package and tolerance"],
+  power: ["Power supply", "power", "Show output voltage and current"],
 };
 function setupTemplates() {
   for (const [key, [title, glyph, description]] of Object.entries(templates)) {
@@ -37,38 +37,40 @@ function preset(key) {
     case "plain":
       break;
     case "double":
-      text.value = "BBX-1\nBattery pack";
+      text.value = "BIN-03\n9 mm tape";
       break;
-    case "asset":
-      doc.items = [{ ...make("qr"), linked: true }, make("text")];
+    case "asset": {
+      const id = "PRN-001";
+      doc.items = [{ ...make("qr", id), linked: true }, make("text", id)];
       doc.gap = 1.5;
       break;
+    }
     case "code":
-      doc.items = [make("barcode")];
+      doc.items = [make("barcode", "TAPE-009")];
       break;
     case "wrap":
       doc.template = { kind: key, diameter: 6, overlap: 5, repeat: true };
-      text.value = "A1";
+      text.value = "USB";
       break;
     case "flag":
       doc.template = { kind: key, diameter: 6, face: 20 };
-      text.value = "CAN-H";
+      text.value = "LAN-01";
       break;
     case "panel":
       doc.template = { kind: key, count: 4, pitch: 12 };
-      text.value = "01";
+      text.value = "P-01";
       break;
     case "equipment":
       text.value = "SN-0042";
       text.role = "serial";
       doc.items.push(
-        { ...text, role: "deviceName", value: "Pump A", bold: false },
+        { ...text, role: "deviceName", value: "PT-P950NW", bold: false },
         { ...make("qr", text.value), role: "serialQR", linked: true },
       );
       doc.gap = 1.5;
       break;
     case "storage":
-      text.value = "10 kΩ · 0603 · 1%";
+      text.value = "10 kΩ · 0603 · ±1%";
       break;
     case "power":
       text.value = "24 V DC · 2 A";
