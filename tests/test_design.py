@@ -59,9 +59,12 @@ def text(value="BBX-1"):
     }
 
 
-def unpack(image, width):
-    job = raster(image, width)
-    n = image.width - 2 * FEED
+def unpack(image, width, high_res=False):
+    job = raster(image, width, high_res=high_res)
+    feed = FEED * (2 if high_res else 1)
+    n = image.width - 2 * feed
+    assert bool(job[230] & 0x40) is high_res
+    assert int.from_bytes(job[234:236], "little") == feed
     assert job[211] == width and int.from_bytes(job[213:217], "little") == n
     assert job[-1] == 26
     rows = job[238:-1]
@@ -75,7 +78,7 @@ def unpack(image, width):
         ImageOps.invert(head.crop((offset, 0, offset + printable, n))).transpose(
             Image.Transpose.TRANSPOSE
         ),
-        (FEED, (paper - printable) // 2),
+        (feed, (paper - printable) // 2),
     )
     return out
 
@@ -102,17 +105,34 @@ class Tests(unittest.TestCase):
 
     def test_barcodes(self):
         matrices = {sym: (fmt, "BBX-1") for sym, fmt in MATRIX_CODES.items()}
-        for sym, (fmt, value) in (matrices | LINEAR_CODES).items():
-            with self.subTest(sym=sym):
-                im, info = compose(document(code(sym, value)), 9)
-                self.assertFalse(info["error"])
-                printed = unpack(im, 9)
-                self.assertEqual(im.tobytes(), printed.tobytes())
-                scan = zxingcpp.read_barcode(printed, formats=fmt)
-                self.assertIsNotNone(scan)
-                self.assertEqual(scan.format, fmt)
-                # UPC-A is also readable as EAN-13 with a leading zero.
-                self.assertIn(scan.text, (value, "0" + value) if sym == "upca" else (value,))
+        databar = {
+            "databar-expanded": (zxingcpp.DataBarExp, "00012345678905"),
+            "databar-stacked": (zxingcpp.DataBarExpStk, "00012345678905"),
+        }
+        for sym, (fmt, value) in (matrices | LINEAR_CODES | databar).items():
+            item = code(sym, value)
+            width = 9
+            expected = value
+            if sym in databar:
+                width = 24
+                item.update(height=18, captionSize=5)
+                expected = "(01)" + value
+            for high_res in (False, True):
+                with self.subTest(sym=sym, high_res=high_res):
+                    image, info = compose(document(item), width, high_res=high_res)
+                    self.assertFalse(info["error"])
+                    printed = unpack(image, width, high_res)
+                    self.assertEqual(image.tobytes(), printed.tobytes())
+                    if high_res:
+                        # Feed-axis dots have half the physical pitch in 720 dpi mode.
+                        printed = printed.resize(
+                            (printed.width // 2, printed.height), Image.Resampling.NEAREST
+                        )
+                    scan = zxingcpp.read_barcode(printed, formats=fmt)
+                    self.assertIsNotNone(scan)
+                    self.assertEqual(scan.format, fmt)
+                    # UPC-A is also readable as EAN-13 with a leading zero.
+                    self.assertIn(scan.text, (value, "0" + value) if sym == "upca" else (expected,))
 
     def test_smallest_print_size_on_6mm_tape(self):
         for sym, value, side in (("qr", "PRN-001", 29), ("microqr", "12345", 15)):
@@ -213,15 +233,22 @@ class Fonts(unittest.TestCase):
                         self.assertEqual("Bold" in style, bold)
                         self.assertEqual("Italic" in style, italic)
 
-    def test_pillow_fallback_without_fontconfig(self):
-        with patch("ptouch.fonts.subprocess.check_output", side_effect=FileNotFoundError):
+    def test_bundled_typeface_without_fontconfig(self):
+        with patch(
+            "subprocess.check_output", side_effect=AssertionError("Fonts must work offline")
+        ):
             self.assertTrue(font_path("Sans", True, False).endswith("LiberationSans-Bold.ttf"))
+
+    def test_unsupported_characters_do_not_silently_print_replacement_boxes(self):
+        with self.assertRaisesRegex(MissingFont, "U\\+1F3C6"):
+            compose(document(dict(text(), value="Workshop 🏆", fit=True)), 9)
+        _, info = compose(document(dict(text(), value="µA · 10 kΩ", fit=True)), 9)
+        self.assertFalse(info["error"])
 
     def test_missing_font_error_survives_auto_fit(self):
         with (
-            patch("ptouch.fonts.subprocess.check_output", return_value="/missing/font.ttf"),
             patch("ptouch.fonts.ImageFont.truetype", side_effect=OSError),
-            self.assertRaisesRegex(MissingFont, "Install the Liberation fonts"),
+            self.assertRaisesRegex(MissingFont, "Missing bundled font"),
         ):
             compose(document(dict(text(), fit=True)), 9)
 

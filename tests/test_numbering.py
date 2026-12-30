@@ -3,7 +3,10 @@ from unittest.mock import patch
 
 from ptouch.numbering import Sequence
 from ptouch.printer import DPM, FEED, spool, supports_high_res
+from ptouch.usb_transport import Port
 from tests.test_design import code, compose, document, raster, text
+
+PORT = Port("TEST", "cups", "/fake/printer", "PT-P950NW")
 
 
 def numbered(start="1", end=10, step=1, before="BBX-", after=""):
@@ -38,7 +41,7 @@ class TestSequence(unittest.TestCase):
         data, _ = seq.prepare(9, 2)
         with (
             data,
-            patch("ptouch.printer.usb_device"),
+            patch("ptouch.printer.usb_device", return_value=PORT),
             patch("ptouch.printer.subprocess.run") as run,
         ):
             run.return_value.returncode = 0

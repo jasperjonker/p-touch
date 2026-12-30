@@ -1,0 +1,100 @@
+{
+  "format": "ptouch-labels",
+  "version": 1,
+  "design": {
+    "name": "Patch panel",
+    "items": [
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "NAS",
+        "font": "Sans",
+        "size": 12,
+        "bold": true,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "field": "label",
+        "id": "label"
+      }
+    ],
+    "layout": "row",
+    "gap": 1,
+    "align": "center",
+    "margin": 1,
+    "length": 0,
+    "border": false,
+    "tapeWidth": 9,
+    "copies": 1,
+    "quality": true,
+    "page": 0,
+    "batch": {
+      "columns": [
+        {
+          "id": "port",
+          "name": "Port"
+        },
+        {
+          "id": "label",
+          "name": "Label"
+        }
+      ],
+      "rows": [
+        {
+          "id": "row-1",
+          "cells": [
+            "1",
+            "NAS"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-2",
+          "cells": [
+            "2",
+            "AP-01"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-3",
+          "cells": [
+            "3",
+            ""
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-4",
+          "cells": [
+            "4",
+            "CAM-03"
+          ],
+          "selected": true
+        },
+        {
+          "id": "row-5",
+          "cells": [
+            "5",
+            "Router"
+          ],
+          "selected": true
+        }
+      ],
+      "source": "patch-panel.csv",
+      "sheet": "",
+      "key": "port"
+    },
+    "selectedId": "label",
+    "template": {
+      "kind": "panel",
+      "count": 5,
+      "pitch": 15.4,
+      "literal": true
+    }
+  }
+}

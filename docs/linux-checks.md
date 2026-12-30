@@ -1,21 +1,25 @@
-# Linux compatibility checks
+# Linux offline qualification
 
-On 29 December 2026 the following container images passed installation, offline rendering and simulated desktop printing checks. The Arch result applies to the packages available that day.
+The x86-64 tar archive was exercised on 30 December 2026. The application uses the Qt WebEngine and Python runtime and the dynamically loaded FriBidi text layout library from its own bundle. Desktop libraries such as NSS, ALSA, glibc, OpenGL and X11 come from the target distribution. This avoids linking required desktop components to a newer build host's glibc.
 
-| System | System Python | GTK 4 | WebKitGTK 6 | Liberation fonts | Result |
-| --- | --- | --- | --- | --- | --- |
-| Fedora 45 | 3.15.3 | 4.24.2-2.fc45 | 2.54.5-1.fc45 | 2.1.5-16.fc45 | Pass |
-| Ubuntu 24.04.5 LTS | 3.12.3 | 4.14.5+ds-0ubuntu0.10 | 2.52.6-0ubuntu0.24.04.2 | 1:2.1.5-3 | Pass |
-| Ubuntu 26.04.1 LTS | 3.14.4 | 4.22.4+ds-0ubuntu0.2 | 2.52.6-0ubuntu0.26.04.2 | 1:2.1.5-3build1 | Pass |
-| Debian 13 | 3.13.5 | 4.18.6+ds-2 | 2.54.5-1~deb13u1 | 1:2.1.5-3 | Pass |
-| Arch Linux, rolling | 3.14.10 | 1:4.24.2-1 | 2.54.6-1 | 2.1.5-2 | Pass |
+| Disposable root filesystem | Offline commands, proof and simulated Qt editor |
+| --- | --- |
+| Fedora 45 | Passed |
+| Ubuntu 24.04 LTS | Passed |
+| Ubuntu 26.04 LTS | Passed |
+| Debian 13 | Passed |
+| Arch Linux rolling base | Passed |
 
-## What was checked
+[The check script](../scripts/check_linux.py) builds disposable images from already available local base images using rootless Podman. Package managers need access to their repositories during dependency setup. The application then runs as UID 1001 with no printer access, no host mounts and no network. The test uses the offscreen Qt platform plugin with the Chromium sandbox enabled. Missing session bus and graphics service messages are expected in these containers.
 
-- Each distribution used its own Python in a virtual environment for `python -m pip install .`. Both command names worked, a 9 mm PNG rendered offline and the installed GTK editor ran on a virtual display.
-- The locked checkout used uv 0.14.0, Python 3.13.18 (3.13.5 on Debian) and PyGObject 3.58.2. Checks covered fonts, rendering, template dimensions, numbering, label order, copies, resolution, cut commands, USB errors and submission errors.
-- The package check built a wheel from the source archive and installed it outside the checkout. The editor used a temporary design library, a simulated printer and a simulated print queue. Checks included editing, undo, reopening an older design, a changed cassette, cancelling, a missing receipt and closing with unsent labels.
+Each offscreen run exercises the normal CLI startup and shutdown path with a temporary library, exclusive locking, both command names, a 9 mm PNG, a six-label HTML proof, the native-to-editor bridge, simulated USB and network status, projects, imports, queue recovery, drafts and all preset widths. An additional Ubuntu 24.04 run passed under X11 with Xvfb and Wayland with Weston using software rendering. These checks do not cover the host desktop shell, GPU acceleration, physical hardware access or installed upgrades. The [release checklist](qualification.md) tracks those separately.
 
-The initial Fedora run needed `cairo-gobject-devel` to compile PyGObject. Arch needed `gobject-introspection-runtime` to load the Cairo typelib. The [prerequisite lists](../README.md#1-install-the-linux-prerequisites) include both fixes.
+## Compatibility with the previous editor
 
-These checks ran locally in rootless containers. See [Contributing](../CONTRIBUTING.md#check-a-change) for reproduction steps and [Linux checks](../.github/workflows/linux.yml) for ongoing CI. Real USB access, print quality, cutter behavior and tape savings still need the [optional hardware check](printing.md#optional-hardware-checklist).
+The plain text, two-line and drawer-label reference cases produced the same default full-cut raster bytes as the earlier Linux application at revision `b5aa07e`. The comparison covered seven tape widths at 360 × 360 and 360 × 720 dpi. Changed smart-fit cases are checked separately. The original Linux desktop remains usable from its own checkout and keeps its own library file.
+
+## Native package tests
+
+The Linux bundle was installed, checked and removed inside disconnected containers. Fedora 45 used DNF for the unsigned local RPM. Debian 13, Ubuntu 24.04 and Ubuntu 26.04 used dpkg for the local Debian package. Each ran both commands, PNG and proof generation and the editor suite as a non-root user. The checks also verified the desktop entry, icon, installed files and removal of both aliases. These tests left the host package database untouched.
+
+On the Fedora development host, the Python wheel was installed in a clean virtual environment and the Linux packages were independently extracted and run outside the checkout. For reproducible commands see [Contributing](../CONTRIBUTING.md).

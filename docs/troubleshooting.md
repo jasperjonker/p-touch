@@ -1,48 +1,53 @@
 # Troubleshooting
 
-## Installation stops or the editor will not open
+## I just want to design a label
 
-- **`ptouch` is not on the path.** If you used uv, run `uv tool dir --bin` to find the executables. If you used pip, reactivate the virtual environment. See [Installation](installation.md).
-- **PyGObject or Pycairo fails to build.** Install the [packages for your distribution](../README.md#1-install-the-linux-prerequisites). Check `pkg-config --modversion girepository-2.0 cairo`. The first version should be at least 2.80. A missing development package can stop installation even if other GTK apps work.
-- **GTK or WebKit is unavailable.** Check GTK 4 and the WebKitGTK 6 introspection data. On Ubuntu and Debian, install `gir1.2-webkit-6.0`. Start the editor from a graphical desktop. A terminal without a display can still export an offline PNG.
-- **A font is missing.** Check `fc-match "Liberation Sans:style=Bold"`. If it selects a substitute, install Liberation Sans, Serif and Mono, then restart the app.
+Run `ptouch --offline`. Open **Tape & size** and set the intended width. Use **PNG** to inspect a single design or **Cuts → Save proof** to check all selected labels. You can design without configuring USB, CUPS or a network connection.
 
-## Wi-Fi connection
+## The window does not open
 
-**Printer missing from search results?** The editor uses `avahi-browse` to find advertised printers on your network and NetworkManager’s `nmcli` to find Wireless Direct networks. You can enter an address manually without either tool.
+Launch from a terminal as a normal user. Keep the extracted app with its `_internal` folder. Check the [desktop libraries](installation.md#desktop-prerequisites), especially `libxcb-cursor`, NSS and the OpenGL runtime. A successful `ptouch --version` check only proves the launcher runs. The full offline editor check is described in [Contributing](../CONTRIBUTING.md). Keep the Qt browser sandbox enabled.
 
-- **On your usual network**, find the printer’s IPv4 address or hostname in your router’s device list.
-- **With Wireless Direct**, join the printer’s network first. Use the DHCP server address for that connection. With NetworkManager, look for `dhcp_server_identifier` under the Wi-Fi interface in `nmcli device show`.
+If the editor cannot start within 30 seconds, a native message explains how to close it. Verify the installed engine and simulated printer separately with `ptouch --verify-engine` on a bundled desktop. The command-line tools for PNG and proof export work independently of the editor window.
 
-Run `ptouch --host 192.168.1.50 --status` with the printer’s current IPv4 address to check the connection without printing.
+If the editor stops while you are working, wait for any current operation to finish. Confirm the physical output before trying again. The app cancels a review that has not been accepted. Reopen it to recover the most recently saved draft. The print queue is temporary.
 
-- **No status reply.** Check that both devices are on the [same network](printing.md#connect-over-wi-fi). If using Wireless Direct, join the printer’s network first. Check that the printer allows SNMPv1 status reads on UDP port 161 and that the network allows communication between devices.
-- **Status works but sending fails.** Check that the printer accepts raw jobs on TCP port 9100. Wi-Fi jobs bypass the local CUPS queue.
-- **The app selects the wrong printer.** Check `PTOUCH_HOST` and the saved connection. Use `--usb` or `--host HOST` to override them for one launch.
+## My library will not save
+
+If you see **Saving paused**, use **Save file** for new work before closing. If another window changed the library, save any projects you need as separate files, close the older window and reopen the app. This protects the other window’s edits.
+
+For a damaged library, keep a copy of the [library folder](installation.md#upgrading), including `library-v2.json` and the previous `library.json`. Check available disk space and folder permissions. Restore a known good copy with the app closed. Preserve the damaged file separately. Reopening a legacy library recreates the old designs but cannot recover later edits.
+
+For a project with an unknown format version, keep the file and open it with a compatible build. If a save fails, check the destination, free space and the 32 MiB file limit. A project includes its artwork and saved records. A completed write replaces the previous file only after serialization to a temporary file succeeds.
+
+## A label will not fit
+
+Check the reported row and item. Verify the chosen tape and physical length, margins, fixed objects, clear space around codes and minimum type size. Try a shorter name, another line, wider tape or a longer label. A small code that fits on screen still needs a physical scan. For a converted design, check the [import report](import-compatibility.md) for omitted artwork and font substitutions.
+
+## My spreadsheet changed
+
+A saved project uses a snapshot. Select **Batch → Refresh from file**, then review the differences. Match on a stable ID and inspect all new, duplicated or missing rows. A missing or unreadable file leaves the old snapshot available. Recreate any queue entry that should reflect changed data.
 
 ## USB detection
 
-Connect the PT-P950NW directly by USB and turn it on. Run `ptouch --usb --status`. This checks the printer without printing.
+Turn on the printer, close any other app using it and choose the intended serial in the connection dialog. Run `ptouch --usb --status`. Avoid posting the result publicly because it can identify the unit.
 
-| Symptom | What to check |
-| --- | --- |
-| No printer found | Look for `/sys/class/usbmisc/lp*/device/ieee1284_id`. If missing, check the cable and whether your kernel provides the `usblp` driver. Check that a saved serial still matches. |
-| More than one printer | Select the intended unit with `PTOUCH_SERIAL` and match `PTOUCH_QUEUE` to its CUPS queue. |
-| USB access denied | Correct the serial in the [device access rule](printing.md#allow-usb-status-checks), reload it and reconnect the printer in the active desktop session. |
-| Cannot read the queue | Verify that `lpstat -v` lists the expected USB destination and that the CUPS service is running. |
-| Printer busy or no reply | Wait for the queue to finish, check the cable, then choose **Refresh**. |
-| Tape mismatch | Check the cassette, select **Auto** or the matching tape width and choose **Refresh**. All entries in a queue must use the same width. |
+- On Linux check `/sys/class/usbmisc`, the device access rule and `lpstat -v`. The URI must identify the selected serial and model. Wait for other jobs to finish. See [Linux USB setup](printing.md#set-up-cups).
+- On Windows check that the system recognizes the USB printer and that the usual driver is present. On macOS a busy or claimed interface can prevent direct access. Reconnect after other jobs finish. Keep the system driver in place. These adapters still need physical qualification.
+- To use the network while diagnosing USB, enter the printer's own IPv4 address and verify the reported tape.
+
+## Wi-Fi connection
+
+For router Wi-Fi or Ethernet, verify the printer is reachable from the same local network. For Wireless Direct, join the printer's own Wi-Fi in system settings before searching. When discovery is unavailable, enter an IPv4 address or hostname without a scheme, path or port. The printer needs SNMP status on UDP 161 and a raw print service on TCP 9100. Use a trusted network. See [connection options](printing.md#choose-the-printer).
+
+A changed address, power state or tape requires refreshing and reviewing again. If there are two similar printers and no serial in the status response, verify the address at the device.
 
 ## The job may have been submitted
 
-Check the physical output before retrying. An interrupted Wi-Fi transfer may have printed some or all labels. The app does not automatically resend them. Acknowledge the warning only after checking, then queue only the missing labels to avoid duplicates.
+**Check the physical output before retrying.** A queue receipt or completed network transfer does not prove a label came out. A lost connection after transmission starts can leave some labels printed. The editor does not resend automatically.
 
-For USB, also check the system print queue. `lpstat -o` shows outstanding jobs. `lpstat -W completed -o` can show recent completed jobs if CUPS keeps that history. An empty list alone does not establish that a label never printed.
+1. For Linux USB, inspect the matching queue with `lpstat -o`. Wait for any active job to settle. Check the printer for errors and inspect the tape.
+2. Compare the actual last complete label and copy count to the proof. Check whether a chain still holds the final label inside.
+3. Acknowledge the queue warning only after inspection. For a single design, refresh status. Reopen the project, select only missing rows or use **Cuts → Print this row**. Review the count again.
 
-## Layout or output looks wrong
-
-- **Text does not fit.** Use **Fit text to tape**, clear a fixed length or reduce the point size. Check the longest value in a numbered range.
-- **A code does not scan.** Check that your scanner supports the selected format. Leave clear space around the code. Increase **Bar width** for a barcode. For a 2D code, increase **Max height** or shorten the value and choose **Auto** for the symbol size.
-- **The resolution is standard.** Check **Prioritize quality**, the AC adapter and the loaded tape. Flexible ID tape uses standard resolution.
-- **A short blank strip appears first.** This can be the [initial feed](printing.md#cuts-and-tape-use). Add several designs to one queue to reduce repeated feeds. If a full blank label appears between every item in a USB job, check that the CUPS queue accepts raw data.
-- **The library cannot be read.** Close the app, back up [the library file](installation.md#upgrading) and check file permissions and free space. The editor pauses saving when loading fails.
+If output is duplicated, unexpectedly cut, misaligned or sent to a different unit, stop the run and record the [qualification details](qualification.md).

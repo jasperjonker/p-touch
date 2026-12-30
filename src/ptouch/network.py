@@ -11,6 +11,8 @@ from tempfile import NamedTemporaryFile
 from .printer import CONFIG, SubmissionUncertain, decode
 
 HOST_FILE = CONFIG / "printer-host.txt"
+SNMP_PORT = 161
+RASTER_PORT = 9100
 # Brother Developer Centre, Command Reference, "How do I get the status via a network?"
 STATUS_OID = (1, 3, 6, 1, 4, 1, 2435, 3, 3, 9, 1, 6, 1, 0)
 
@@ -61,7 +63,11 @@ def remember(host):
             temp.unlink(missing_ok=True)
 
 
-async def _query(address):
+# RFC 3805 Printer-MIB prtGeneralSerialNumber.1 is optional on this model.
+SERIAL_OID = (1, 3, 6, 1, 2, 1, 43, 5, 1, 1, 17, 1)
+
+
+async def _query(address, *, identity=False):
     from pysnmp.hlapi.v1arch.asyncio import (
         CommunityData,
         SnmpDispatcher,
@@ -70,44 +76,64 @@ async def _query(address):
     )
     from pysnmp.proto.api import v1
 
-    target = await UdpTransportTarget.create((address, 161), timeout=1.5, retries=1)
+    target = await UdpTransportTarget.create((address, SNMP_PORT), timeout=1.5, retries=1)
     with SnmpDispatcher() as dispatcher:
         problem, error, _, values = await get_cmd(
             dispatcher, CommunityData("public", mpModel=0), target, (STATUS_OID, None)
         )
     if problem or error or len(values) != 1:
-        raise ValueError(f"No printer status from {address}. Check Wi-Fi and SNMP access.")
+        raise ValueError(f"No printer status from {address}. Check the connection and SNMP access.")
     oid, value = values[0]
     if tuple(oid) != STATUS_OID or not isinstance(value, v1.OctetString):
         raise ValueError(f"Unexpected SNMP reply from {address}. Check the printer address.")
-    return value.asOctets()
+    packet = value.asOctets()
+    if not identity:
+        return packet
+    unit = ""
+    # A device may implement only Brother status. Leave identity explicitly unavailable.
+    with SnmpDispatcher() as dispatcher:
+        problem, error, _, values = await get_cmd(
+            dispatcher, CommunityData("public", mpModel=0), target, (SERIAL_OID, None)
+        )
+    if not problem and not error and len(values) == 1:
+        oid, value = values[0]
+        if tuple(oid) == SERIAL_OID and isinstance(value, v1.OctetString):
+            candidate = value.asOctets().decode("ascii", errors="replace").strip()
+            if re.fullmatch(r"[a-zA-Z0-9_-]{4,64}", candidate):
+                unit = candidate
+    return packet, unit
 
 
-def status(host):
+def status(host, *, identity=False):
     from pysnmp.error import PySnmpError
 
     try:
         host = validate_host(host)
         address = validate_host(socket.gethostbyname(host))
-        packet = asyncio.run(_query(address))
+        if identity:
+            packet, unit = asyncio.run(_query(address, identity=True))
+        else:
+            packet = asyncio.run(_query(address))
     except (OSError, PySnmpError) as exc:
-        raise ValueError(f"Cannot reach {host}. Check the printer address and Wi-Fi.") from exc
+        raise ValueError(f"Cannot reach {host}. Check the printer address and network.") from exc
     device = decode(packet)
     if packet[18] not in (0, 2):
         raise ValueError(f"Unexpected PT-P950NW status from {address}. Refresh before printing.")
-    if packet[18] == 2 and not device["error"]:
-        device["error"] = "Printer reported an error. Check the printer and refresh."
     # Pin delivery to the IP that supplied this cassette status. A DNS change
     # during confirmation also invalidates the editor's previous snapshot.
+    if identity:
+        device["unit"] = unit
     return {**device, "address": address}
 
 
 def spool(address, *, input=None, stdin=None):
     """Stream one complete raster job. TCP does not provide a printed receipt."""
     try:
-        connection = socket.create_connection((address, 9100), timeout=5)
+        connection = socket.create_connection((address, RASTER_PORT), timeout=5)
     except OSError as exc:
-        raise ValueError(f"Cannot connect to {address} on TCP port 9100. Check Wi-Fi.") from exc
+        raise ValueError(
+            f"Cannot connect to {address} on TCP port 9100. Check the network."
+        ) from exc
     try:
         with connection:
             connection.settimeout(60)
@@ -121,4 +147,4 @@ def spool(address, *, input=None, stdin=None):
         raise SubmissionUncertain(
             f"Transfer to {address} interrupted. Check the printer for labels before retrying."
         ) from exc
-    return f"Sent to {address} over Wi-Fi."
+    return f"Sent to {address} over the network. Check the printed output."

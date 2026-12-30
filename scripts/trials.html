@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>PT-P950NW · Workflow trials</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f7fb;
+        color: #152e48;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        width: min(1060px, 92%);
+        margin: 0 auto 4rem;
+      }
+      header,
+      nav,
+      .between {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      header {
+        border-bottom: 1px solid #ccdaea;
+        padding: 20px 0;
+      }
+      header strong {
+        font-size: 19px;
+        letter-spacing: -0.45px;
+      }
+      header small {
+        color: #38547a;
+      }
+      .mark {
+        background: #ffdf39;
+        padding: 3px 7px;
+        border-radius: 4px;
+        display: inline-block;
+        margin-right: 9px;
+        font: 700 14px monospace;
+      }
+      a,
+      summary {
+        color: #094eac;
+        cursor: pointer;
+        font-weight: 600;
+        text-underline-offset: 3px;
+      }
+      button {
+        font:
+          600 14px/1.4 system-ui,
+          sans-serif;
+        padding: 0.7em 1em;
+        border-radius: 7px;
+        border: 1px solid #b9c9dc;
+        background: white;
+        color: #183c63;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #124fa8;
+        color: white;
+        border-color: #124fa8;
+      }
+      button:hover {
+        box-shadow: 0 0 0 2px #adcaee;
+      }
+      h1,
+      h2,
+      h3 {
+        letter-spacing: -0.04em;
+        line-height: 1.12;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(31px, 4.6vw, 50px);
+        margin: 34px 0 12px;
+      }
+      h2 {
+        font-size: 26px;
+        margin: 0.3em 0;
+      }
+      h3 {
+        font-size: 20px;
+        margin: 0.4em 0;
+      }
+      p {
+        margin: 0.5em 0 1em;
+        color: #3e5875;
+        max-width: 78ch;
+      }
+      nav {
+        justify-content: flex-start;
+        font-size: 14px;
+      }
+      .area,
+      .workflow {
+        background: white;
+        border: 1px solid #ccdaea;
+        border-radius: 12px;
+        padding: clamp(16px, 3vw, 28px);
+        margin-top: 18px;
+      }
+      .workflow {
+        margin-top: 0;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1.4fr;
+        gap: 13px;
+        margin: 24px 0;
+      }
+      .steps .workflow {
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        font-size: 15px;
+      }
+      .steps nav {
+        margin-top: auto;
+      }
+      .tag {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #1158b7;
+        font-weight: 750;
+      }
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .meta > * {
+        min-width: 0;
+      }
+      label {
+        font-weight: 600;
+        font-size: 14px;
+        color: #304e70;
+        display: block;
+      }
+      input,
+      select,
+      textarea {
+        background: white;
+        min-width: 0;
+        width: 100%;
+        padding: 9px;
+        border: 1px solid #aabed6;
+        border-radius: 6px;
+        font:
+          400 15px/1.4 system-ui,
+          sans-serif;
+        color: #163457;
+      }
+      input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        accent-color: #1455b8;
+      }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      label input,
+      label select,
+      textarea {
+        margin-top: 5px;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: #627793;
+      }
+      :focus-visible {
+        outline: 3px solid #2f75ce;
+        outline-offset: 2px;
+      }
+      input:invalid {
+        border-color: #b1371d;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        text-align: left;
+        table-layout: fixed;
+      }
+      td,
+      th {
+        padding: 5px;
+        vertical-align: middle;
+        overflow-wrap: anywhere;
+      }
+      th {
+        font-size: 13px;
+        color: #365573;
+        font-weight: 600;
+      }
+      tbody tr {
+        border-top: 1px solid #e1e9f1;
+      }
+      td:first-child {
+        font-size: 14px;
+        color: #395676;
+      }
+      td input {
+        font-variant-numeric: tabular-nums;
+      }
+      .timing {
+        margin-top: 24px;
+        border-top: 1px solid #d8e4f2;
+        padding-top: 18px;
+      }
+      output {
+        color: #173d6b;
+        background: #eff5fd;
+        padding: 12px 14px;
+        display: block;
+        font-weight: 600;
+        font-size: 15px;
+        border-radius: 6px;
+        margin-top: 10px;
+      }
+      output[data-state="met"] {
+        color: #0c6043;
+        background: #e2f6ed;
+      }
+      output[data-state="miss"] {
+        color: #983515;
+        background: #fff1e7;
+      }
+      details {
+        margin: 14px 0;
+      }
+      details li {
+        margin-top: 6px;
+      }
+      .note {
+        font-size: 14px;
+      }
+      #status {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0;
+      }
+      #physical[hidden] {
+        display: none;
+      }
+      code {
+        color: #153353;
+        background: #eef3fa;
+        padding: 1px 4px;
+        border-radius: 3px;
+      }
+      @media (max-width: 900px) {
+        .steps {
+          grid-template-columns: 1fr 1fr;
+        }
+        .steps :last-child.workflow {
+          grid-column: 1/-1;
+        }
+        .meta {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 600px) {
+        .meta,
+        .steps {
+          grid-template-columns: 1fr;
+        }
+        nav {
+          gap: 10px;
+        }
+        .steps .workflow {
+          padding: 17px;
+        }
+        header {
+          padding: 14px 0;
+        }
+        table,
+        tbody,
+        tr {
+          display: block;
+        }
+        thead {
+          display: none;
+        }
+        tbody tr {
+          padding: 12px 0;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        td {
+          padding: 0;
+        }
+        td:first-child {
+          grid-column: 1/-1;
+          font-weight: 700;
+        }
+        td[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          font-size: 12px;
+          color: #365573;
+        }
+      }
+      @media print {
+        body {
+          background: white;
+        }
+        main {
+          width: 100%;
+        }
+        .steps,
+        button,
+        nav {
+          display: none;
+        }
+        .area {
+          border: none;
+          padding: 0;
+        }
+        .timing {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>
+          <span class="mark">PT</span>
+          P-touch Labels
+        </strong>
+        <small>PT-P950NW &nbsp; / &nbsp; Offline trial kit</small>
+      </header>
+      <h1>How fast is a finished label?</h1>
+      <p>
+        Try the same work in P-touch Labels and Brother’s software. Start with the files below. This
+        page never connects to a printer. It keeps your entries in this tab until you save them.
+      </p>
+      <div class="between">
+        <nav>
+          <button type="button" class="primary" id="save">Save results</button>
+          <button type="button" id="open">Open results</button>
+          <button type="button" id="fresh">New record</button>
+          <input type="file" accept=".json,application/json" hidden id="file" />
+        </nav>
+        <p id="status" role="status">New record · Nothing measured yet</p>
+      </div>
+
+      <div class="steps">
+        <section class="workflow">
+          <span class="tag">01 · Everyday</span>
+          <h3>M3 washers</h3>
+          <p>
+            Start with a fresh 9 mm label. Type
+            <strong>M3 washers</strong>
+            and check the fit. Stop at the final review. Measure the repeat separately.
+          </p>
+          <nav>
+            <a href="washers.html" target="_blank" rel="noopener">See proof</a>
+            <a href="washers.ptouch" download>Project</a>
+          </nav>
+        </section>
+        <section class="workflow">
+          <span class="tag">02 · Equipment</span>
+          <h3>50 × 9 mm</h3>
+          <p>
+            Fit three pump names at one size without moving the serial or QR. The first label must
+            read
+            <strong>SN-0042</strong>
+            on tape and in the scan.
+          </p>
+          <nav>
+            <a href="equipment.html" target="_blank" rel="noopener">See proof</a>
+            <a href="equipment.ptouch" download>Project</a>
+          </nav>
+        </section>
+        <section class="workflow">
+          <span class="tag">03 · Technical</span>
+          <h3>Twelve pairs of cable wraps</h3>
+          <p>
+            Import the same table into equivalent 40 × 9 mm layouts. Find the overlong final ID and
+            correct it to
+            <strong>12</strong>
+            before review. Check 24 labels. Then prepare only pair
+            <strong>07</strong>
+            again.
+          </p>
+          <nav>
+            <a href="cables.xlsx" download>Excel</a>
+            <a href="cables.csv" download>CSV</a>
+            <a href="wrap-template.ptouch" download>Template</a>
+            <a href="twelve-pairs.html" target="_blank" rel="noopener">See proof</a>
+          </nav>
+        </section>
+      </div>
+      <details>
+        <summary>Practice the row correction without using tape</summary>
+        <ol>
+          <li>
+            In P-touch Labels, open the
+            <a href="wrap-template.ptouch" download>wrap template</a>
+            and choose
+            <strong>Open spreadsheet</strong>
+            to pick one of the two tables. Both have the same 12 records. Map ID to the text, set
+            Copies per label to Copies and select every row.
+          </li>
+          <li>
+            Choose
+            <strong>Use selected rows</strong>
+            to see the error on row 12. You can also open the
+            <a href="check-row-12.ptouch" download>project with the bad ID</a>
+            directly.
+          </li>
+          <li>
+            Correct the last ID to
+            <strong>12</strong>
+            and open
+            <strong>Cuts</strong>
+            to check IDs 01–12 and the 12 groups of two. The
+            <a href="twelve-pairs.ptouch" download>corrected project</a>
+            opens on row seven. Save a proof to see every pair. Keep the answer files closed during
+            timed trials.
+          </li>
+          <li>
+            For a short alternative, inspect
+            <a href="three-pairs.html" target="_blank" rel="noopener">three pairs</a>
+            in their
+            <a href="three-pairs.ptouch" download>project</a>
+            or a
+            <a href="panel.html" target="_blank" rel="noopener">77 mm panel</a>
+            in an
+            <a href="panel.ptouch" download>editable project</a>
+            with its third position empty.
+          </li>
+        </ol>
+      </details>
+      <form id="record" autocomplete="off">
+        <section class="area">
+          <span class="tag">Test conditions</span>
+          <h2>Keep each comparison like for like</h2>
+          <p>
+            Choose the stage before entering measurements. Use a new record for each stage,
+            computer, route and tape. Use anonymous names for people and printers. Leave out serial
+            numbers, IP addresses and private labels.
+          </p>
+          <div class="meta">
+            <label>
+              Stage
+              <select name="mode">
+                <option value="practice">Offline rehearsal</option>
+                <option value="live">Physical trial</option>
+              </select>
+            </label>
+            <label>
+              Desktop
+              <select name="desktop">
+                <option value="">Choose a platform</option>
+                <option>Linux</option>
+                <option>Windows</option>
+                <option>macOS</option>
+              </select>
+            </label>
+            <label>
+              Date
+              <input type="date" name="date" />
+            </label>
+            <label>
+              OS version and processor
+              <input name="os" maxlength="90" placeholder="e.g. Fedora 45 x86-64" />
+            </label>
+            <label>
+              P-touch Labels build
+              <input name="build" maxlength="140" placeholder="Version or package checksum" />
+            </label>
+            <label>
+              Brother tool and version
+              <input name="brother" maxlength="80" placeholder="Leave blank if unavailable" />
+            </label>
+            <label>
+              Operator alias
+              <input name="operator" maxlength="50" placeholder="e.g. Tester A" />
+            </label>
+            <label>
+              Cassette and width
+              <input name="media" maxlength="90" placeholder="e.g. 9 mm laminated TZe" />
+            </label>
+            <label>
+              Unit alias and firmware
+              <input name="unit" maxlength="80" placeholder="e.g. Printer A, firmware version" />
+            </label>
+          </div>
+          <label class="check">
+            <input type="checkbox" name="matched" />
+            Both apps used the same operator, data, tape, starting layout and stopping point.
+          </label>
+          <p class="note" id="stageHint" hidden>
+            Measurements lock the stage. Save results and start a new record to switch.
+          </p>
+          <output id="scope"></output>
+        </section>
+        <section class="area">
+          <span class="tag">Paired trials</span>
+          <h2>Hands-on time and waste</h2>
+          <p>
+            Alternate the starting app. Include corrections and review. Stop the clock at the same
+            point in both apps. Exclude installation and the time the printer spends working. For
+            the cable batch, include preparing the reprint of pair 07.
+          </p>
+          <p class="note">
+            Each row covers one equivalent usable set. Record waste in millimetres, including
+            startup and final feed, rejected prints and unnecessary reprints. Leave unmeasured cells
+            empty. Zero means you measured no waste.
+          </p>
+          <div id="timings"></div>
+        </section>
+        <section class="area" id="physical" hidden>
+          <span class="tag">Physical evidence</span>
+          <h2>Check the first label and the route</h2>
+          <p>
+            Record observed results only. A preview, software scan or queue receipt cannot establish
+            a physical pass. Choose a length tolerance before the trial. Record the first label even
+            if a later print succeeds.
+          </p>
+          <div class="meta">
+            <label>
+              Connection
+              <select name="route">
+                <option value="">Choose a route</option>
+                <option>USB</option>
+                <option>Wi-Fi</option>
+                <option>Ethernet</option>
+                <option>Wireless Direct</option>
+              </select>
+            </label>
+            <label>
+              Power and resolution
+              <input name="quality" maxlength="70" placeholder="e.g. AC, 360 × 360 dpi" />
+            </label>
+            <label>
+              Verified 9 mm cassette
+              <select name="cassette">
+                <option value="">Pending</option>
+                <option>Yes</option>
+                <option>No</option>
+              </select>
+            </label>
+            <label>
+              Length tolerance ± mm
+              <input type="number" name="tolerance" min="0" step="any" />
+            </label>
+            <label>
+              First measured length in mm
+              <input type="number" name="length" min="0.01" step="any" />
+            </label>
+            <label>
+              Visible text and fit
+              <select name="fit">
+                <option value="">Pending</option>
+                <option>Correct and clear</option>
+                <option>Incorrect or clipped</option>
+              </select>
+            </label>
+            <label>
+              First physical QR scan
+              <input name="scan" maxlength="128" placeholder="Enter exact reader output" />
+            </label>
+            <label>
+              Discovery
+              <select name="discovery">
+                <option value="">Pending</option>
+                <option>Found</option>
+                <option>Failed</option>
+              </select>
+            </label>
+            <label>
+              Manual selection or address
+              <select name="manual">
+                <option value="">Pending</option>
+                <option>Matched</option>
+                <option>Failed</option>
+              </select>
+            </label>
+          </div>
+          <output id="equipment" aria-live="polite"></output>
+          <p class="note">
+            For the connection check, use the three-pair example. Expect A, A, B, B, C, C on three
+            strips of two, about 240 mm before feed. Verify the actual printer and route
+            independently.
+          </p>
+          <label>
+            Route evidence
+            <textarea
+              name="evidence"
+              rows="3"
+              maxlength="4000"
+              placeholder="Observed printer and path, cassette, order, cuts, measured lengths, tape swap and interruption recovery"
+            ></textarea>
+          </label>
+        </section>
+        <section class="area">
+          <h2>Trial notes</h2>
+          <label>
+            Corrections, failed attempts and exceptions
+            <textarea
+              name="notes"
+              maxlength="4000"
+              rows="3"
+              placeholder="What failed? Which round? Include installation and printer wait times separately."
+            ></textarea>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="problem" />
+            A wrong unit, wrong ID, lost edit, duplicate, changed layout or other unresolved issue
+            occurred.
+          </label>
+          <p class="note">
+            Save results as a local JSON file. Reopen it here to resume. This worksheet records
+            evidence for one setup. The full release review covers all twelve platform and
+            connection combinations.
+          </p>
+          <div class="between">
+            <button type="button" class="primary" id="saveBottom">Save results</button>
+            <a href="#record">Back to conditions</a>
+          </div>
+        </section>
+      </form>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const form = $("record");
+      const tasks = [
+        ["new", "Everyday label", 30],
+        ["repeat", "Repeat label", null],
+        ["pairs", "Twelve pairs and one reprint", 20],
+      ];
+      const headings = ["Our time · s", "Brother · s", "Our waste · mm", "Brother · mm"];
+      for (const [key, title, target] of tasks) {
+        const section = document.createElement("section");
+        section.className = "timing";
+        section.innerHTML =
+          "<h3>" +
+          title +
+          '</h3><p class="note">' +
+          (target
+            ? "Target · at least " + target + "% less hands-on time"
+            : "Track repeat time separately") +
+          "</p><table><thead><tr><th>Start with</th>" +
+          headings.map((h) => "<th>" + h + "</th>").join("") +
+          '</tr></thead><tbody></tbody></table><output aria-live="polite" id="' +
+          key +
+          'Result"></output>';
+        for (let i = 0; i < 4; i++) {
+          const row = section.querySelector("tbody").insertRow();
+          row.insertCell().textContent = i + 1 + " · " + (i % 2 ? "Brother" : "Our app");
+          headings.forEach((h, n) => {
+            const cell = row.insertCell();
+            cell.dataset.label = h;
+            const input = document.createElement("input");
+            input.setAttribute("aria-label", title + " · Round " + (i + 1) + " · " + h);
+            Object.assign(input, {
+              type: "number",
+              min: n < 2 ? "0.01" : "0",
+              max: "1000000",
+              step: "any",
+              name: key + i + n,
+            });
+            cell.append(input);
+          });
+        }
+        $("timings").append(section);
+      }
+      const fields = Array.from(form.elements).filter((el) => el.name);
+      const get = (name) => form.elements.namedItem(name);
+      const val = (name) => get(name).value;
+      const num = (name) => {
+        const el = get(name);
+        return el.validity.valid && Number.isFinite(el.valueAsNumber) ? el.valueAsNumber : null;
+      };
+      const median = (xs) => {
+        const sorted = xs.slice().sort((a, b) => a - b);
+        const i = Math.floor(xs.length / 2);
+        return xs.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
+      };
+      const show = (id, text, state = "") => {
+        $(id).textContent = text;
+        $(id).dataset.state = state;
+      };
+      const fmt = (x) => Number(x.toFixed(2)).toString();
+      function summary(key, target, comparable, live) {
+        const rows = Array.from({ length: 4 }, (_, i) => headings.map((_, j) => num(key + i + j)));
+        const ours = rows.map((r) => r[0]).filter((x) => x !== null);
+        const times = rows.filter(([a, b]) => a !== null && b !== null);
+        const waste = rows.filter(([, , a, b]) => a !== null && b !== null);
+        const lines = [];
+        const enough = comparable && times.length === 4;
+        let state = "";
+        if (enough) {
+          const a = median(times.map((r) => r[0])),
+            b = median(times.map((r) => r[1]));
+          const delta = (100 * (b - a)) / b;
+          const change =
+            delta === 0
+              ? "equal time"
+              : (Math.abs(delta) < 0.01 ? "<0.01" : fmt(Math.abs(delta))) +
+                "% " +
+                (delta > 0 ? "less" : "more") +
+                " time";
+          lines.push("Medians " + fmt(a) + " s vs " + fmt(b) + " s · " + change);
+          if (live && target) {
+            const met = a * 100 <= b * (100 - target) + 1e-8;
+            state = met ? "met" : "miss";
+            lines.push(met ? "Time target met" : "Time target missed");
+          }
+        } else {
+          if (ours.length) lines.push("Our median " + fmt(median(ours)) + " s");
+          lines.push(times.length + " of 4 rounds paired");
+        }
+        if (comparable && live && waste.length === 4) {
+          const total = (n) => waste.reduce((sum, r) => sum + r[n], 0);
+          const a = total(2),
+            b = total(3);
+          const met = a <= b + 1e-8;
+          if (!met) state = "miss";
+          lines.push(
+            "Waste " +
+              fmt(a) +
+              " vs " +
+              fmt(b) +
+              " mm · " +
+              (met ? "at or below Brother" : "above Brother"),
+          );
+        } else if (live) lines.push(waste.length + " of 4 waste pairs");
+        if (!live) lines.unshift("Rehearsal");
+        show(key + "Result", lines.join(" · "), state);
+      }
+      function update() {
+        const live = val("mode") === "live";
+        $("physical").hidden = !live;
+        const measured = fields.some(
+          (el) =>
+            (el.closest("#timings") || el.closest("#physical")) && (el.value || !el.validity.valid),
+        );
+        get("mode").disabled = measured;
+        $("stageHint").hidden = !measured;
+        const issue = get("problem").checked;
+        const comparable = get("matched").checked && !!val("brother").trim() && !issue;
+        show(
+          "scope",
+          issue
+            ? "Unresolved issue · Release blocked. Record what happened below."
+            : !comparable
+              ? "Record raw times. Comparisons need a named Brother tool and equivalent conditions."
+              : live
+                ? "Four paired rounds show the time comparison. Waste needs four measured pairs."
+                : "Rehearsal only · A timing result here cannot qualify a physical workflow.",
+          issue ? "miss" : "",
+        );
+        for (const [key, , target] of tasks) summary(key, target, comparable, live);
+        const length = num("length"),
+          tolerance = num("tolerance");
+        const fail =
+          issue ||
+          val("cassette") === "No" ||
+          val("fit") === "Incorrect or clipped" ||
+          (val("scan") && val("scan") !== "SN-0042") ||
+          (length !== null && tolerance !== null && Math.abs(50 - length) > tolerance + 1e-8);
+        const ready =
+          val("fit") && val("cassette") && val("scan") && length !== null && tolerance !== null;
+        if (!live) show("equipment", "");
+        else if (fail)
+          show(
+            "equipment",
+            "First print not qualified · Check the recorded issue, fit, size and scan.",
+            "miss",
+          );
+        else if (ready)
+          show("equipment", "First print meets the recorded fit and scan criteria.", "met");
+        else show("equipment", "Waiting for the first physical measurement and scan.");
+      }
+      let dirty = false;
+      form.onsubmit = (e) => e.preventDefault();
+      form.oninput = () => {
+        dirty = true;
+        $("status").textContent = "Unsaved changes";
+        update();
+      };
+      const format = "ptouch-workflow-trials-1";
+      function record() {
+        return {
+          format,
+          values: Object.fromEntries(
+            fields.map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]),
+          ),
+        };
+      }
+      function save() {
+        if (!form.reportValidity()) return;
+        const data = new Blob([JSON.stringify(record(), null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(data);
+        a.download =
+          "ptouch-" + (val("desktop") || "trials") + "-" + (val("date") || "undated") + ".json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        dirty = false;
+        $("status").textContent = "Download requested · Check your saved file";
+      }
+      function restore(data) {
+        if (data.format !== format || !data.values) throw Error();
+        const values = data.values;
+        for (const el of fields) {
+          const v = values[el.name];
+          if (el.type === "checkbox") {
+            if (typeof v !== "boolean") throw Error();
+          } else {
+            if (typeof v !== "string" || v.length > (el.maxLength > 0 ? el.maxLength : 140))
+              throw Error();
+            const copy = el.cloneNode(true);
+            copy.value = v;
+            if (copy.value !== v || !copy.checkValidity()) throw Error();
+          }
+        }
+        for (const el of fields) {
+          if (el.type === "checkbox") el.checked = values[el.name];
+          else el.value = values[el.name];
+        }
+        dirty = false;
+        update();
+      }
+      $("save").onclick = $("saveBottom").onclick = save;
+      $("fresh").onclick = () => {
+        if (dirty && !confirm("Discard the unsaved entries in this tab?")) return;
+        form.reset();
+        dirty = false;
+        update();
+        $("status").textContent = "New record · Nothing measured yet";
+      };
+      $("open").onclick = () => $("file").click();
+      $("file").onchange = async () => {
+        const file = $("file").files[0];
+        if (!file) return;
+        $("file").value = "";
+        try {
+          if (file.size > 131072) throw Error();
+          const data = JSON.parse(await file.text());
+          if (dirty && !confirm("Replace the unsaved entries in this tab?")) return;
+          restore(data);
+          $("status").textContent = "Opened " + file.name;
+        } catch {
+          $("status").textContent = "Could not read this results file. Your entries are unchanged.";
+        }
+      };
+      window.addEventListener("beforeunload", (e) => {
+        if (dirty) {
+          e.preventDefault();
+          e.returnValue = true;
+        }
+      });
+      update();
+    </script>
+  </body>
+</html>

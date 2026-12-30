@@ -51,11 +51,17 @@ function bind(root, model) {
         val = +val;
         if (k === "count") val = Math.round(val);
       }
-      if (["rotation", "version", "module"].includes(k)) val = +val;
+      if (["rotation", "version", "module", "interval"].includes(k)) val = +val;
       const manualSize = k === "size" && obj.kind === "text" && obj.fit;
       if (obj[k] === val && !manualSize && !(k === "x" && obj.pinX) && !(k === "y" && obj.pinY))
         return;
       snapshot(numeric || el.id === "content" ? chosen + k : "");
+      if (k === "linked") {
+        if (!val) {
+          obj.value = displayedValue(obj);
+          delete obj.sourceId;
+        } else delete obj.field;
+      }
       if (k === "layout" && val === "free") changeLayout();
       if (k === "x" || k === "y") manual(obj, k, val);
       else if (k === "format") setCodeFormat(obj, val);
@@ -135,7 +141,8 @@ function settings() {
 }
 function displayedValue(item) {
   const source = item.linked ? textSource(item) : item;
-  return source?.numbering ? seriesValue(source.numbering, page) : item.value;
+  if (source?.field) return fieldValue(source);
+  return source?.numbering ? seriesValue(source.numbering, page) : (source?.value ?? item.value);
 }
 function positionControls(item) {
   const row = doc.layout === "row";
@@ -194,6 +201,12 @@ function textControls(i) {
       num(i, "size", "Size (pt)", 1, 120, 0.5),
     ) +
     check(i, "fit", "Fit text to tape") +
+    (i.fit
+      ? grid(
+          num({ ...i, minSize: i.minSize ?? 1 }, "minSize", "Minimum (pt)", 1, 120, 0.5),
+          num({ ...i, maxSize: i.maxSize ?? 120 }, "maxSize", "Maximum (pt)", 1, 120, 0.5),
+        )
+      : "") +
     '<div class="segments styles">' +
     styles
       .map(
@@ -217,12 +230,17 @@ function codeFormat(item) {
 function codeControls(item) {
   if (item.kind === "barcode") {
     const barWidths = {};
+    const digits = { ean13: 12, ean8: 7, upca: 11 }[item.format];
     for (let n = 2; n <= 12; n++) barWidths[n] = n + " dots";
     return (
       grid(
         dropdown(item, "module", "Bar width", barWidths),
         num(item, "height", "Height (mm)", 1, 36),
       ) +
+      (item.format?.startsWith("databar-")
+        ? '<p class="muted">Use 14 digits including the check digit. This encodes the (01) identifier.</p>'
+        : "") +
+      (digits ? check(item, "zeroFill", "Pad to " + digits + " digits with leading zeros") : "") +
       check(item, "caption", "Show text under barcode") +
       (item.caption ? num(item, "captionSize", "Text size (pt)", 2, 24, 0.5) : "")
     );
@@ -260,20 +278,27 @@ function inspector() {
   const roles = { serial: "Serial number", deviceName: "Device name" };
   const label =
     roles[i.role] ||
-    (t?.kind === "panel"
-      ? "First port"
+    (slotted(doc)
+      ? t.literal || t.kind !== "panel"
+        ? "One line per position"
+        : "First port"
       : t
         ? "Cable ID"
         : i.kind === "text"
           ? "Label text"
           : "Code content");
-  let view = '<div class="row title">' + icon(i.kind) + "<h2>" + heading + "</h2></div>";
+  let view =
+    '<div class="row title">' +
+    icon(i.kind) +
+    "<h2>" +
+    heading +
+    '</h2><div class="spacer"></div><button id="closeFormat" aria-label="Close format panel">×</button></div>';
   if (isCode) view += codeFormat(i);
   if (i.kind === "text" || isCode) {
     view += field(
       label,
       '<textarea id="content" data-key="value" maxlength="600" spellcheck="false" ' +
-        (i.linked || i.numbering ? "readonly" : "") +
+        (i.linked || i.numbering || i.field ? "readonly" : "") +
         ">" +
         escapeHTML(displayedValue(i)) +
         "</textarea>",
@@ -281,38 +306,52 @@ function inspector() {
   }
   if (i.kind === "text") {
     view += textControls(i);
+    if (i.field || i.allowBlank) view += check(i, "allowBlank", "Allow an empty value");
   } else if (isCode) {
-    view += codeControls(i) + printedSize;
+    view += codeControls(i) + printedSize + '<p id="codeValue" class="muted"></p>';
   } else if (i.kind === "image") {
     view +=
       num(i, "size", "Width (mm)", 0.1, 200) +
+      (i.imageHeight ? num(i, "imageHeight", "Height (mm)", 0.1, 200) : "") +
       num(i, "threshold", "Black threshold (1–255)", 1, 255, 1);
   } else {
     view +=
       num(i, "size", "Width (mm)", 0.1, 300) +
-      (i.kind === "box" ? num(i, "height", "Height (mm)", 0.1, 36) : "") +
+      (i.kind === "box" || i.points ? num(i, "height", "Height (mm)", 0.1, 300) : "") +
+      (i.points ? check(i, "closed", "Close the outline") : "") +
       num(i, "stroke", "Stroke (mm)", 0.08, 6, 0.05);
   }
-  if (isCode && !i.numbering && (i.linked || textSource(i))) {
-    view += check(
-      i,
-      "linked",
-      i.role === "serialQR" ? "Use serial number" : "Use first text object as data",
-    );
+  if (i.field) view += '<button id="changeField">Edit spreadsheet mapping</button>';
+  if (
+    (isCode || (i.kind === "text" && i.linked)) &&
+    !i.field &&
+    !i.numbering &&
+    (i.linked || textSource(i))
+  ) {
+    view += check(i, "linked", i.role === "serialQR" ? "Use serial number" : "Link to text");
   }
-  if ((i.kind === "text" || isCode) && !i.linked && t?.kind !== "panel") {
+  if (isCode && i.linked) {
+    const sources = doc.items.filter((o) => o.kind === "text" && !o.linked);
+    const choices = sources
+      .map((o) => option(escapeHTML(o.id), escapeHTML(displayedValue(o)), i.sourceId === o.id))
+      .join("");
+    view += field("Source", '<select data-key="sourceId">' + choices + "</select>");
+  }
+  if ((i.kind === "text" || isCode) && !i.field && !i.linked && !slotted(doc)) {
     view +=
       '<button id="autoNumber">' +
       (i.numbering ? "Edit auto numbering" : "Auto numbering") +
       "</button>";
   }
   if (!t) {
-    view += advanced(
-      "positionOptions",
-      "Position on tape",
-      positionControls(i) +
-        dropdown(i, "rotation", "Rotation", { 0: "0°", 90: "90°", 180: "180°", 270: "270°" }),
-    );
+    view +=
+      check(i, "locked", "Lock position") +
+      advanced(
+        "positionOptions",
+        "Position on tape",
+        positionControls(i) +
+          dropdown(i, "rotation", "Rotation", { 0: "0°", 90: "90°", 180: "180°", 270: "270°" }),
+      );
   }
   if (i.kind === "text" && !t) {
     view += advanced(
@@ -328,6 +367,13 @@ function inspector() {
   if (!isCode) view += printedSize;
   root.innerHTML = view;
   bind(root, i);
+  if ($("closeFormat")) $("closeFormat").onclick = () => togglePanel("format", false);
+  if ($("changeField")) $("changeField").onclick = () => openBatch();
+  if (i.locked)
+    for (const el of root.querySelectorAll(
+      "#positionOptions input, #positionOptions button, #positionOptions select",
+    ))
+      el.disabled = true;
   if ($("autoNumber")) {
     $("autoNumber").onmousedown = (e) => e.preventDefault();
     $("autoNumber").onclick = () => openRange(i);
@@ -347,6 +393,8 @@ function dimensions() {
   }
   const size = $("right").querySelector('[data-key="size"]');
   if (b?.size && active()?.fit && size && document.activeElement !== size) size.value = b.size;
+  if ($("codeValue"))
+    $("codeValue").textContent = b?.codeValue ? "Encoded value · " + b.codeValue : "";
   const precision = active()?.kind === "qr" ? 2 : 1;
   if ($("dimensions"))
     $("dimensions").textContent = b

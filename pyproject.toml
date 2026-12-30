@@ -4,13 +4,20 @@ build-backend = "uv_build"
 
 [project]
 name = "p-touch"
-version = "0.1.0"
-description = "Linux label editor with USB and Wi-Fi printing for the Brother PT-P950NW"
+version = "0.2.0.dev0"
+description = "Offline label designer and batch printing for the Brother PT-P950NW"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "pillow>=12",
-    "pygobject>=3.52,<4",
+    "PySide6>=6.9,<7",
+    "defusedxml>=0.7.1,<1",
+    "openpyxl>=3.1,<4",
+    "zeroconf>=0.146,<1",
+    "pyusb>=1.3,<2",
+    "libusb-package>=1.0.26,<2",
+    "platformdirs>=4.3,<5",
+    "pywin32>=310; sys_platform == 'win32'",
     "pysnmp>=7.1.16,<8",
     "python-barcode>=0.16.1,<1",
     "segno>=1.6.6,<2",
@@ -30,6 +37,7 @@ source-include = [
     "tests/**/*.py",
     "scripts/*.py",
     "scripts/*.mjs",
+    "scripts/trials.html",
     "docs/**/*.md",
     "docs/**/*.png",
     "CONTRIBUTING.md",
@@ -38,11 +46,20 @@ source-include = [
     "package.json",
     "package-lock.json",
     ".stylelintrc.json",
-    ".github/workflows/linux.yml",
+    ".github/workflows/*.yml",
+    "desktop/*.py",
+    "desktop/hooks/*.py",
+    "desktop/macos-arm64/*",
+    "desktop/*.desktop",
+    "desktop/*.spec",
+    "desktop/*.md",
+    "desktop/*.iss",
+    "desktop/*.control",
 ]
 
 [dependency-groups]
 dev = ["ruff>=0.16.6,<0.17"]
+package = ["pyinstaller>=6.15,<7"]
 
 [tool.uv]
 default-groups = []

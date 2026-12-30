@@ -103,30 +103,48 @@ def _flag(item, options, left, room):
     return length, [first, second], ""
 
 
+SLOTS = ("panel", "faceplate", "punchdown")
+
+
 def _panel(item, options, left, room):
     pitch = _distance(options, "pitch", 2, 100)
     count = options.get("count")
     if type(count) is not int or not 1 <= count <= 96:
         raise ValueError("Choose between 1 and 96 ports.")
     length = _length(pitch * count)
-    match = re.fullmatch(r"(.*?)([0-9]+)", item["value"])
-    if not match or len(match[2]) > 12:
-        raise ValueError("End the first port ID with 1 to 12 digits, such as P-01.")
-    prefix, digits = match.groups()
-    first = int(digits)
-    ports = [dict(item, value=f"{prefix}{first + i:0{len(digits)}d}") for i in range(count)]
+    # Multiline values are literal slot names. A missing cell must not shift later ports.
+    if options.get("literal") or "\n" in item["value"] or options["kind"] != "panel":
+        values = item["value"].split("\n")
+        if len(values) > count:
+            raise ValueError(f"Allow at least {len(values)} positions or remove extra lines.")
+        ports = [
+            (index, dict(item, value=value)) for index, value in enumerate(values) if value.strip()
+        ]
+        if not ports:
+            raise ValueError("Enter at least one position on the strip.")
+    else:
+        match = re.fullmatch(r"(.*?)([0-9]+)", item["value"])
+        if not match or len(match[2]) > 12:
+            raise ValueError(
+                "End the first port ID with 1 to 12 digits, such as P-01, or use one line per port."
+            )
+        prefix, digits = match.groups()
+        first = int(digits)
+        ports = [
+            (i, dict(item, value=f"{prefix}{first + i:0{len(digits)}d}")) for i in range(count)
+        ]
     # Preserve center-to-center pitch across the entire strip, including a
     # change in digit count. Avoid accumulating a fraction of a dot per port.
     available = math.floor(pitch * DPM) - 2 * left - 1
     if available <= 0:
         raise ValueError("Increase the port spacing or reduce the end margins.")
     if item.get("fit"):
-        size = min(fit_text(port, available, room)[1] for port in ports)
-        ports = [dict(port, size=size, fit=False) for port in ports]
+        size = min(fit_text(port, available, room)[1] for _, port in ports)
+        ports = [(i, dict(port, size=size, fit=False)) for i, port in ports]
     else:
         size = None
     placements = []
-    for i, port in enumerate(ports):
+    for i, port in ports:
         tile, _ = _art(port, available, room)
         placements.append(_centered(port, tile, size, (i + 0.5) * pitch * DPM, room))
     return length, placements, ""
@@ -143,7 +161,7 @@ def template_layout(doc, left, room):
             return _wrap(item, options, doc["length"], left, room)
         case "flag":
             return _flag(item, options, left, room)
-        case "panel":
+        case "panel" | "faceplate" | "punchdown":
             return _panel(item, options, left, room)
         case _:
             raise ValueError("Choose a cable wrap, flag or patch panel.")

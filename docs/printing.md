@@ -1,28 +1,30 @@
-# Print labels with the PT-P950NW
+# Connect and print
 
-You can [edit and export](usage.md) offline. For printing, choose Wi-Fi below or [set up USB with CUPS](#set-up-cups). USB is the default.
+Use **Cuts → Save proof** to review a proposed job without a printer. The desktop shows a separate confirmation before sending any label. Check the [qualification record](qualification.md) before relying on a transport or finishing setting.
 
-## Connect over Wi-Fi
+## Choose the printer
 
-Click the **USB** or **Wi-Fi** button next to **Refresh** and choose **Wi-Fi**. The editor searches automatically without switching networks.
+Open the printer control at the upper right. Choose the connection, select the unit and press **Connect**. Verify the tape width, colors and destination. **Remember this connection on this computer** saves preferences after the printer answers. Refresh after changing a cassette.
 
-- **On your usual network**, connect the printer to your router by [Wi-Fi](https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00100045_002&lang=en&prod=p950nweus) or Ethernet. Leave your computer on the same network.
-- **With Wireless Direct**, look for your printer’s `DIRECT-…_PT-P950NW` network under **Wireless Direct nearby**. Join it in your computer’s Wi-Fi settings, then choose **Search again** in the editor. On GNOME, **Open Wi-Fi settings** takes you to that panel. Stay connected until printing finishes, then rejoin your usual network.
+| Connection | How to connect |
+| --- | --- |
+| Linux USB | Select a PT-P950NW by serial. The live `usblp` device and its local CUPS queue must match. See [setup](#set-up-cups). |
+| Windows USB | Connect with the normal USB printer interface. The Windows adapter opens the matching USB printer device for status and raw delivery. Hardware qualification is pending. |
+| macOS USB | The bundled libusb adapter looks for a bidirectional interface on the selected unit. Access can be unavailable if the system owns it. Hardware qualification is pending. |
+| Wi-Fi or Ethernet | Connect the printer through a router. Select a discovered printer or enter its IPv4 address or hostname. Check the physical link on the printer. |
+| Wireless Direct | Join the printer's `DIRECT-…_PT-P950NW` Wi-Fi network in system settings. Choose **Search again** or enter the printer's address. Rejoin your usual network when the job finishes. |
 
-Select a printer under **On this network** to fill in its address, or [enter it manually](troubleshooting.md#wi-fi-connection). Select **Remember this connection on this computer** to make it the default for the editor and command line. Choose **Connect** and check that the displayed cassette matches the loaded tape before [printing a design](#print-one-design).
+The editor does not switch networks automatically. Nearby network names and discovery depend on system tools, permissions and multicast access. Selecting Wi-Fi or Ethernet describes your intended route. It cannot prove which interface the printer used. See [Brother’s wireless setup](https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00100045_002&lang=en&prod=p950nweus).
 
-P-touch saves the address only after the printer replies. To clear it, select **USB** and remember that choice.
-
-From a terminal, replace the example address with your printer’s address. The first command reads status without printing. The second opens the editor.
+These checks read status only. Replace the example address with the printer's own address. The result can include the USB serial number. Keep it private.
 
 ```sh
+ptouch --usb --status
 ptouch --host 192.168.1.50 --status
-ptouch --host 192.168.1.50
+ptouch --detect
 ```
 
-For one launch, `--host HOST` or `--usb` takes priority over `PTOUCH_HOST`. That environment variable overrides the saved address in `~/.config/ptouch-labels/printer-host.txt` (under `XDG_CONFIG_HOME` if set).
-
-Wi-Fi uses [Brother’s network protocols](https://atyourside.brother.co.uk/developer-centre/developer-resources) directly. P-touch reads status with the `public` SNMPv1 community on UDP port 161 and sends print data on TCP port 9100. These connections are unencrypted. Keep them on a trusted network. You can skip the USB and CUPS steps below.
+An explicit `--usb` or `--host HOST` takes priority over `PTOUCH_HOST` and the saved `printer-host.txt`. To clear a saved network address, remember a working USB connection. Network status uses SNMPv1 with the `public` community over UDP 161. Printing uses TCP 9100. Both are unencrypted. Use a trusted local network. The app checks the resolved address and compares a printer identity when available. If the printer supplies no serial number, verify the destination yourself.
 
 ## Set up CUPS
 
@@ -36,11 +38,11 @@ Install the print service and its client tools if they are missing.
 
 Start the service with `sudo systemctl enable --now cups.service` if needed. Connect the USB printer, turn it on and add it through your desktop’s printer settings. P-touch generates Brother raster data. The local queue must pass raw jobs through unchanged.
 
-Check `lpstat -v` for the queue that points to the USB printer. P-touch expects `PT-P950NW`. If the queue has another name, set `PTOUCH_QUEUE` in the shell that launches the app.
+Inspect `lpstat -v` locally. The device URI must be `usb://Brother/PT-P950NW?serial=…` with the same serial as the selected unit. The app prefers `PT-P950NW` and accepts a single unambiguous matching queue. To choose among several, set `PTOUCH_QUEUE` to the correct queue name. A name alone cannot override a serial mismatch.
 
 ```sh
 export PTOUCH_QUEUE="your-queue-name"
-ptouch --usb
+ptouch --usb --status
 ```
 
 ## Allow USB status checks
@@ -59,64 +61,63 @@ SUBSYSTEM=="usbmisc", KERNEL=="lp[0-9]*", ATTRS{idVendor}=="04f9", ATTRS{idProdu
 
 With one connected PT-P950NW the editor can identify it automatically. To choose a specific unit, save its serial alone in `~/.config/ptouch-labels/printer-serial.txt` or set `PTOUCH_SERIAL`. The environment variable takes precedence. The configuration directory follows `XDG_CONFIG_HOME` if set.
 
-When replacing a printer, update both the rule and any saved serial. To revoke access, remove only the rule for this device, reload udev and reconnect it. Keep serial numbers and local rules out of the repository.
+A serial explicitly chosen in the desktop connection dialog takes precedence for that session. When replacing a printer, update both the rule and any saved serial. To revoke access, remove only the rule for this device, reload udev and reconnect it. Keep serial numbers and local rules out of the repository.
 
 ## Print one design
 
-Load continuous TZe tape. Use **Refresh** after a cassette change. Check tape width, colors, resolution and **Copies**. Choose **Print** to review the current design or its numbered batch. Confirm to submit, or cancel to return to editing. The editor checks the cassette again before submission.
+Load continuous TZe or Flexible ID tape. Use **Cuts** to check the intended material, finishing and tape estimate. For a batch, step through the rows or save a proof. Confirm the intended device, label count, length, quality and finishing in the print dialog. Use **Previous**, **Next** or the selector to inspect a group of copies. The review reconstructs the prepared raster, shows the actual encoded values and lists the cuts in sequence. **Cancel** returns to editing.
 
-Over USB, a receipt means that CUPS accepted the job. Over Wi-Fi, a successful send means the app finished transmitting the data. Check the physical output before printing a larger run.
+![Review of labels 13 and 14 from a simulated 24-label run](print-review.png)
+
+The editor prepares the entire job before confirmation. It checks status again before sending. A changed printer, cassette, power state or network address requires a fresh review. A receipt means the queue accepted a job or the data was transmitted. Check that the physical result agrees before relying on it.
 
 ## Print several designs together
 
-1. Edit the first label, set the number of copies, then choose **Add to queue**. You can do this offline. Each entry captures the design, width, numbering and copies at that moment.
-2. Edit the next label and add it too. All entries must use one tape width. The limit is 500 labels, counting copies and numbered ranges. Each label can have 1–20 copies.
-3. Open **Queue** to reorder or remove entries. Review the count, total label length and quality. **Print** in the editor still prints only the current design.
-4. Connect the printer, check the cassette and select **Print queue**. Confirm once to submit all entries together in order. Each label gets its own cut.
+1. Set the copy count and select **Add to queue**. Each entry captures the design and data at that moment.
+2. Add the other designs with the same tape width and **Prioritize quality** setting. Each label may have 1–20 copies. The queue limit is 500 labels including copies. Only the final design can leave tape in the printer.
+3. Open **Queue** to inspect, reorder or remove entries. Choose **Save queue proof** for a single offline file with the designs, copy order and cut boundaries. **Print queue** reviews the whole list. The main **Print** button reviews the current project only.
+4. Review once. Cancelling keeps the queue. A successful handoff clears it. If the transfer was interrupted, [inspect the output first](troubleshooting.md#the-job-may-have-been-submitted).
 
-Cancelling or changing the cassette leaves the list available. The app clears the list once CUPS accepts the job or the Wi-Fi transfer succeeds. If the result is uncertain, [check the output before retrying](troubleshooting.md#the-job-may-have-been-submitted). For a queued job, acknowledge the warning after checking. For the current design, choose **Refresh** after checking.
-
-**The queue lasts until you close the editor.** Saved designs remain in your library after the queue is cleared. On closing with unsent labels, cancel to keep working or discard the queue and close.
+Use **Open a copy in the editor** beside a queued design to inspect its original rows or save a separate project. Editing the copy leaves the queue unchanged. **Undo** returns to the previous design. The queue lasts until you close the editor. Save projects before discarding an unsent queue.
 
 ## Cuts and tape use
 
-A short blank strip, often around 25 mm, can precede the first label. [Brother explains the initial feed](https://support.brother.com/g/b/faqend.aspx?c=my&faqid=faqp00001472_004&lang=en&prod=p950nweas). The preview and total label length exclude this strip.
+The default is **Full cut per label**. The diagram shows one cell per physical label. Select an ID in **Cuts** to jump to that row. For long keys, hover over the cell to see the full value and copy number. Dashed lines are planned half cuts. Each group ends at a full cut unless you choose to hold or finish the tape manually.
 
-Copies, numbered labels and queued designs share one continuous job with a final feed. If each separate job would use 25 mm of initial tape, printing three designs together could save about 50 mm. Actual savings depend on the printer and tape.
+| Mode | Plan for compatible tape |
+| --- | --- |
+| Half cuts on one backing | Keep copies peelable on one strip, releasing the last one. |
+| Keep each ID together | End each set of copies with a full cut. A one-copy reprint stays separate. |
+| Group every N labels | End each group at the chosen interval and release the last partial group. |
+| Chain | Leave the last label inside. Finish with the printer's Feed/Cut control when ready. |
+| No cuts | Finish by hand. |
 
-Extra margins change the spacing on each finished label. The app already allows about 2 mm of feed at each end. Changing design margins does not remove the initial strip.
+![Six cable labels in pairs with planned half and full cuts](cable-plan.png)
+
+**Advanced finishing is experimental.** Physical cut placement, mirror output and minimum lengths still need measurements. The editor limits half cuts to laminated and Flexible ID media. Review [Brother’s cutting options](https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00100033_000&lang=en&prod=p950nweus) before testing. **Test one** uses a full cut, so it cannot validate half cuts or the last feed in a chain.
+
+For six 40 mm labels, the artwork and margins take about 240 mm. A fresh run allows roughly 25 mm more for [initial feed](https://support.brother.com/g/b/faqend.aspx?c=my&faqid=faqp00001472_004&lang=en&prod=p950nweas), giving an estimate near 265 mm. Firmware, starting tape position and short-label limits can change the result. Changing the side margins does not remove the initial feed.
+
+For short labels, [Brother’s raster reference, section 2.3.4](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf#page=22) describes a 27 mm feed limit in the driver discussion. The app uses direct raster data. It preserves the requested size and warns on shorter designs in **Cuts**, the proof and print confirmation. Budget for extra tape until the physical result is measured.
 
 ## Resolution and media
 
-**Prioritize quality** is on by default. With AC power and compatible black ink on laminated tape, P-touch uses 360 × 720 dpi. Other supported combinations use 360 × 360 dpi. Clear the option to choose standard resolution. The editor remembers your preference. PNG exports stay at 360 dpi.
+**Prioritize quality** requests 360 × 720 dpi only for black ink on laminated tape with AC power. Other compatible combinations use 360 × 360 dpi. Turn it off to use standard quality throughout. PNG exports and HTML proofs use the 360 dpi design grid. See [Brother’s high-resolution requirements](https://support.brother.com/g/b/faqend.aspx?c=us&lang=en&prod=p950nweus&faqid=faqp00100034_001) and [the raster reference](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf).
 
-Standard TZe and Flexible ID tape are supported. Heat-shrink tubing, fabric and special media need different settings. Check [Brother’s high resolution restrictions](https://support.brother.com/g/b/faqend.aspx?c=us&lang=en&prod=p950nweus&faqid=faqp00100034_001) and [raster command reference](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf) for details.
+Widths are 3.5, 6, 9, 12, 18, 24 and 36 mm. Use `--width 4` for 3.5 mm. HSe tubing, FLe die-cut flags, fabric and other special media are outside this profile.
 
 ## Command line
 
-Use `ptouch --help` to see the options. A simple label accepts up to two lines and 250 characters. Tape widths are 3.5, 6, 9, 12, 18, 24 and 36 mm. Use `--width 4` for 3.5 mm tape.
+`ptouch` and `p-touch` are equivalent. For plain text use one or two lines, up to 250 characters. Supply a width for a fully offline PNG.
 
-| Command | Result |
-| --- | --- |
-| `ptouch "P-Touch" --width 9 --preview label.png` | Export an offline preview. Omitting the width requires a connected printer. |
-| `ptouch --status` | Read the cassette, power and error status. |
-| `ptouch --detect` | Show the detected tape width. |
-| `ptouch "P-Touch" --width 9 --length 40` | Open a 40 mm design in the editor. |
+```sh
+ptouch --offline
+ptouch "M3 washers" --width 9 --length 40 --preview label.png
+ptouch --open batch.ptouch --offline
+ptouch --open batch.ptouch --page 7 --preview row7.png
+ptouch --open batch.ptouch --proof batch.html
+```
 
-**The next commands print immediately, without a confirmation dialog.**
+`--page` counts displayed layouts starting at 1. It excludes repeated copies. To print a saved project, open it and use the desktop review.
 
-| Command | Result |
-| --- | --- |
-| `ptouch "P-Touch" --print` | Print one label at the best supported resolution. |
-| `ptouch "P-Touch" --copies 2 --print --standard` | Print two copies at 360 × 360 dpi. |
-| `ptouch --test` | Print a single compact 20 mm test label with the 3.5 mm layout and a special media check. |
-
-Every `--print` command reads the live printer status, including `--standard` with an explicit width. A status error or width mismatch needs attention before retrying.
-
-## Optional hardware checklist
-
-- [ ] Verify the printer’s Wi-Fi address. For USB, confirm the USB device and CUPS queue refer to the same printer.
-- [ ] Check that `ptouch --status` reports the loaded cassette and power source.
-- [ ] Export an offline PNG and check the design before printing.
-- [ ] Print one confirmed label. Record the tape type, width, quality, cut length and any leading scrap.
-- [ ] If checking tape savings, compare two separately submitted labels against the same two designs in one queue. Record the number of cuts and the measured blank strips.
+**Two legacy CLI actions print immediately and consume tape.** `--print` sends the supplied text after checking live status. It accepts `--copies` and `--standard`. The diagnostic `--test` sends one 20 mm BBX-1 label in the 3.5 mm layout and can bypass the USB cassette check. Use `--status` for a non-printing device check.

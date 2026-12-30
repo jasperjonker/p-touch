@@ -1,5 +1,9 @@
 // Bind permanent controls once. The native window sends init after ready.
 function setup() {
+  setupProjects();
+  setupBatch();
+  setupCanvas();
+  setupFinishing();
   setupSequence();
   setupTemplates();
   setupQueue();
@@ -49,16 +53,9 @@ function setup() {
     render();
   };
   $("copies").oninput = () => {
-    updateSequence();
-    canPrint();
+    render();
   };
-  $("library").onclick = library;
-  $("save").onclick = save;
-  $("close").onclick = () => $("designs").close();
-  $("new").onclick = () => {
-    preset("blank");
-    $("designs").close();
-  };
+  setupLibrary();
   $("export").onclick = () => post("export", { doc, width, page });
   $("print").onclick = () => requestPrint("print", { doc, width, copies: +$("copies").value });
   $("quality").onchange = () => {
@@ -79,13 +76,58 @@ function setup() {
     scale();
   };
   document.addEventListener("keydown", (e) => {
-    if (document.querySelector("dialog[open]")) return;
+    if (document.body.inert || document.querySelector("dialog[open]")) return;
     const key = e.key.toLowerCase();
-    if (e.ctrlKey && ["s", "d", "p", "z", "y"].includes(key)) {
+    if (e.key === "Escape") pendingReview = null;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.isComposing) {
+      const style = { b: "bold", i: "italic", u: "underline" }[key];
+      if (style && active()?.kind === "text" && !doc.template) {
+        if (
+          ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) &&
+          e.target !== $("inlineEdit") &&
+          e.target !== $("content")
+        )
+          return;
+        e.preventDefault();
+        if (!e.repeat) {
+          const editing = e.target === $("content");
+          const { selectionStart, selectionEnd } = e.target;
+          $("right")
+            .querySelector('[data-style][data-key="' + style + '"]')
+            ?.click();
+          if (editing && $("content")) {
+            $("content").focus({ preventScroll: true });
+            $("content").setSelectionRange(selectionStart, selectionEnd);
+          }
+          positionEditor();
+        }
+        return;
+      }
+      if (key === "n" || key === "p") {
+        e.preventDefault();
+        if (!e.repeat && !busy) {
+          if (key === "n") $("quickDraft").click();
+          else reviewCurrent();
+        }
+        return;
+      }
+      if (!["s", "d", "z", "y", "o", "l"].includes(key)) return;
+      if (key === "o") {
+        e.preventDefault();
+        post("openProject");
+        return;
+      }
+      if (key === "s" && e.shiftKey) {
+        e.preventDefault();
+        $("saveProject").click();
+        return;
+      }
       if (key === "z" && ["INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
       e.preventDefault();
       $(
-        { s: "save", d: "duplicate", p: "print", z: e.shiftKey ? "redo" : "undo", y: "redo" }[key],
+        { l: "library", s: "save", d: "duplicate", z: e.shiftKey ? "redo" : "undo", y: "redo" }[
+          key
+        ],
       ).click();
       return;
     }
@@ -95,25 +137,41 @@ function setup() {
       e.preventDefault();
       remove();
     }
-    if (key.startsWith("arrow") && result?.boxes?.[chosen]) {
+    if (
+      key.startsWith("arrow") &&
+      result?.boxes?.[chosen] &&
+      !doc.cut?.mirror &&
+      !members().some((n) => doc.items[n].locked)
+    ) {
       e.preventDefault();
       snapshot("nudge");
       if (doc.layout === "row") changeLayout(true);
       const k = ["arrowup", "arrowdown"].includes(key) ? "y" : "x";
-      const pinned = k === "x" ? active().pinX : active().pinY;
-      const base = pinned ? coordinates(k) : active()[k];
-      manual(
-        active(),
-        k,
-        r2(base + (["arrowup", "arrowleft"].includes(key) ? -1 : 1) * (e.shiftKey ? 1 : 0.1)),
-      );
+      for (const n of members()) {
+        const item = doc.items[n];
+        const pinned = k === "x" ? item.pinX : item.pinY;
+        const base = pinned
+          ? (result.boxes[n][k] - (k === "x" ? result.left : result.top)) / D
+          : item[k];
+        manual(
+          item,
+          k,
+          r2(base + (["arrowup", "arrowleft"].includes(key) ? -1 : 1) * (e.shiftKey ? 1 : 0.1)),
+        );
+      }
       refresh();
     }
   });
 }
 
-function showConnection(host) {
-  $("connectionLabel").textContent = host ? "Wi-Fi" : "USB";
+let connectionRoute = "usb",
+  selectedUsb = "",
+  usbSearch = 0;
+const routeNames = { usb: "USB", wifi: "Wi-Fi", direct: "Wireless Direct", ethernet: "Ethernet" };
+function showConnection(host, route, serial) {
+  connectionRoute = route || (host ? "wifi" : "usb");
+  selectedUsb = serial || "";
+  $("connectionLabel").textContent = routeNames[connectionRoute];
   $("connectionHost").textContent = host;
   $("connectionHost").hidden = !host;
 }
@@ -153,7 +211,7 @@ function showPrinters({ id, printers = [], nearby = [], message, canOpenWifi }) 
     };
     $("printerResults").append(button);
   }
-  $("nearbyPrinters").hidden = !nearby.length;
+  $("nearbyPrinters").hidden = !nearby.length && $("connectionType").value !== "direct";
   $("openWifi").hidden = !canOpenWifi;
   $("nearbyNames").replaceChildren(
     ...nearby.map((ssid) => {
@@ -175,18 +233,30 @@ function setupConnection() {
   $("findPrinters").onclick = () => findPrinters(true);
   $("openWifi").onclick = () => post("openWifi");
   function showFields() {
-    $("wifiSettings").hidden = input.disabled = type.value !== "wifi";
+    const usb = type.value === "usb";
+    $("wifiSettings").hidden = input.disabled = usb;
+    $("usbSettings").hidden = !usb;
     error.textContent = "";
-    if (type.value === "wifi") findPrinters();
+    if (!usb) {
+      $("nearbyPrinters").hidden = type.value !== "direct";
+      findPrinters();
+    } else {
+      $("serial").replaceChildren(new Option("Only connected PT-P950NW", ""));
+      $("usbInfo").textContent = "Checking connected units…";
+      post("listUsb", { id: ++usbSearch });
+    }
   }
   button.onclick = () => {
     input.value = $("connectionHost").textContent;
-    type.value = input.value ? "wifi" : "usb";
+    type.value = connectionRoute;
     $("rememberConnection").checked = false;
     dialog.showModal();
     showFields();
   };
-  type.onchange = showFields;
+  type.onchange = () => {
+    input.value = type.value === connectionRoute ? $("connectionHost").textContent : "";
+    showFields();
+  };
   input.oninput = () => (error.textContent = "");
   $("cancelConnection").onclick = () => dialog.close();
   dialog.oncancel = (event) => {
@@ -195,55 +265,73 @@ function setupConnection() {
   $("connectionForm").onsubmit = (event) => {
     event.preventDefault();
     if (busy) return;
-    const host = type.value === "wifi" ? input.value.trim() : "";
-    if (type.value === "wifi" && !host) {
+    const host = type.value !== "usb" ? input.value.trim() : "";
+    if (type.value !== "usb" && !host) {
       error.textContent = "Enter the printer’s IP address or hostname.";
       input.focus();
       return;
     }
     setBusy(true);
-    post("connect", { host, remember: $("rememberConnection").checked });
+    post("connect", {
+      host,
+      route: type.value,
+      serial: $("serial").value,
+      remember: $("rememberConnection").checked,
+    });
   };
 }
 
 function startEditor(data) {
   const o = data.options;
-  showConnection(o.host || "");
+  showConnection(o.host || "", o.route, o.serial);
   rooms = data.tape.rooms;
   symbolSizes = data.symbolSizes;
   D = data.tape.dpm;
+  initialFeed = data.tape.feed;
   widths = Object.keys(rooms).map(Number);
   simple = data.simple;
+  setupExamples(data.examples);
   $("quality").checked = data.library.quality ?? true;
   qualityStatus();
   saved = data.library.saved || [];
   width = o.width || 9;
   auto = !o.width;
   $("copies").value = o.copies;
-  if (!o.text && data.library.draft) doc = data.library.draft;
-  else {
+  paused = data.library.paused || null;
+  if (!o.text && data.library.draft) {
+    const draft = data.library.draft;
+    if (o.width) draft.tapeWidth = o.width;
+    restore(draft);
+    if (o.project) receive("project", o.project);
+    return;
+  } else {
     doc = copy(simple);
     if (o.text) doc.items[0].value = o.text;
     doc.length = o.length || 0;
   }
   chosen = doc.items.length ? 0 : -1;
   refresh();
+  if (o.project) receive("project", o.project);
 }
 function setBusy(value) {
   busy = value;
+  if (!busy) document.body.inert = false;
   $("connectionButton").disabled = busy;
   $("applyConnection").disabled = busy;
   $("cancelConnection").disabled = busy;
   $("refresh").disabled = busy;
   $("quality").disabled = busy;
   canPrint();
+  if ($("finishDialog").open) updateFinishing();
   updateQueue();
 }
 function requestPrint(op, settings) {
   if (busy) return;
   // Freeze submissions and queue edits before the native window responds.
   setBusy(true);
-  post(op, { ...settings, device, quality: $("quality").checked });
+  document.body.inert = true;
+  const quality = op === "printQueue" ? settings.entries[0].doc.quality : $("quality").checked;
+  post(op, { ...settings, device, quality });
 }
 function receive(event, data) {
   switch (event) {
@@ -256,8 +344,22 @@ function receive(event, data) {
     case "printers":
       showPrinters(data);
       break;
+    case "usbPorts":
+      if (data.id === usbSearch && !$("usbSettings").hidden) {
+        const select = $("serial");
+        const preferred = selectedUsb || device?.unit;
+        for (const unit of data.ports) select.append(new Option("PT-P950NW · " + unit, unit));
+        if (data.ports.includes(preferred)) select.value = preferred;
+        else if (data.ports.length === 1) select.value = data.ports[0];
+        $("usbInfo").textContent =
+          data.error ||
+          (data.ports.length
+            ? "Check the USB serial before connecting."
+            : "Connect a PT-P950NW and turn it on.");
+      }
+      break;
     case "connection":
-      showConnection(data);
+      showConnection(data.host, data.route, data.serial);
       $("connectionDialog").close();
       $("acknowledge").checked = false;
       deviceInfo(null, "Checking printer…");
@@ -278,11 +380,57 @@ function receive(event, data) {
     case "queueUncertain":
       queueUncertain(data);
       break;
+    case "progress":
+      if (data.id === seq)
+        $("hint").textContent = "Checking all selected labels… " + data.percent + "%";
+      break;
     case "preview":
       preview(data);
       break;
+    case "dropHint":
+      $("dropHint").hidden = !data || !!document.querySelector("dialog[open]");
+      $("dropHint").textContent =
+        {
+          project: "Drop to open a copy",
+          table: "Drop to review the spreadsheet",
+          image: "Drop to insert an image",
+        }[data] || "";
+      break;
+    case "drop": {
+      const modal = document.querySelector("dialog[open]");
+      const table = data.kind === "table";
+      const open =
+        !busy &&
+        (!modal ||
+          (table && modal === $("batchDialog")) ||
+          (data.kind === "project" && modal === $("designs")));
+      if (open) {
+        if (modal === $("designs")) modal.close();
+        if (table && !modal) openBatch();
+      } else message("Finish the open dialog or task, then drop the file again.");
+      post("drop", { id: data.id, open, previous: open && table ? doc.batch : undefined });
+      break;
+    }
+    case "thumbnail":
+      showThumbnail(data);
+      break;
+    case "libraryError":
+      $("libraryNote").hidden = !!data;
+      $("libraryError").hidden = !data;
+      $("libraryError").textContent = data;
+      $("library").classList.toggle("unsaved", !!data);
+      if (data) message(data);
+      break;
     case "message":
       message(data);
+      break;
+    case "project":
+      snapshot();
+      restore(data);
+      if (doc.review && !doc.review.accepted) openReview();
+      break;
+    case "table":
+      receiveTable(data);
       break;
     case "image":
       add({
@@ -293,5 +441,10 @@ function receive(event, data) {
       break;
   }
 }
+// Load only the local app. The Qt channel never exposes the window or arbitrary file paths.
 setup();
-post("ready");
+new window.QWebChannel(window.qt.webChannelTransport, (channel) => {
+  hostBridge = channel.objects.studio;
+  hostBridge.eventReceived.connect((name, value) => receive(name, JSON.parse(value)));
+  post("ready");
+});

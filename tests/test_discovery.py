@@ -2,6 +2,7 @@
 
 import subprocess
 import unittest
+from contextlib import nullcontext
 from unittest.mock import patch
 
 from ptouch.discovery import discover
@@ -18,6 +19,8 @@ SERVICE = (
 class PrinterDiscovery(unittest.TestCase):
     def setUp(self):
         self.avahi = self.wifi = self.options = ""
+        self.enterContext(patch("ptouch.discovery.sys.platform", "linux"))
+        self.bonjour = self.enterContext(patch("ptouch.discovery._bonjour", return_value={}))
         self.run = self.enterContext(patch("subprocess.run", side_effect=self.command))
 
     def command(self, args, **kwargs):
@@ -88,3 +91,72 @@ class PrinterDiscovery(unittest.TestCase):
         self.assertIn("address", result["message"])
         self.avahi = SERVICE
         self.assertEqual(discover()["printers"][0]["host"], HOST)
+
+
+class NativeSearch(unittest.TestCase):
+    def test_windows_dhcp_is_limited_to_the_joined_direct_network(self):
+        nearby = SSID.replace("12345", "A1b95")
+        output = [
+            f"SSID 1 : Home\nSSID 2 : {SSID}\nSSID 3 : {nearby}",
+            f"SSID : {SSID}",
+            f"Home 10.0.0.1\n{nearby} 10.0.0.3\n{SSID} {HOST}",
+        ]
+        with (
+            patch("ptouch.discovery.sys.platform", "win32"),
+            patch("ptouch.discovery._output", side_effect=output) as run,
+            patch("ptouch.discovery._bonjour", return_value={}),
+        ):
+            self.assertEqual(
+                discover(), {"printers": [{"name": SSID, "host": HOST}], "nearby": [nearby]}
+            )
+            self.assertNotIn(SSID, run.call_args.args[-1])
+
+    def test_macos_uses_wifi_interface_even_when_not_en0(self):
+        output = [
+            f'"Networks": ["{SSID}", "Home"]',
+            "Hardware Port: Thunderbolt\nDevice: en0\nHardware Port: Wi-Fi\nDevice: en3\n",
+            f"Current Wi-Fi Network: {SSID}",
+            HOST + "\n",
+        ]
+        with (
+            patch("ptouch.discovery.sys.platform", "darwin"),
+            patch("ptouch.discovery._output", side_effect=output) as run,
+            patch("ptouch.discovery._bonjour", return_value={}),
+        ):
+            self.assertEqual(discover(), {"printers": [{"name": SSID, "host": HOST}], "nearby": []})
+            self.assertEqual(run.call_args.args[2], "en3")
+
+    def test_bonjour_filters_service_txt_address_port_and_removals(self):
+        from unittest.mock import Mock
+
+        import zeroconf
+
+        from ptouch.discovery import _bonjour
+
+        kind = "_pdl-datastream._tcp.local."
+        advertised = {}
+        for name in ("Label", "Other", "Gone", "Elsewhere"):
+            info = Mock(port=9100, properties={b"ty": b"Brother PT-P950NW"})
+            info.parsed_addresses.return_value = [HOST, "0.0.0.0", "127.0.0.1"]
+            advertised[name + "." + kind] = info
+        advertised["Other." + kind].properties = {b"ty": b"PT-P900W"}
+        advertised["Elsewhere." + kind].port = 515
+        client = Mock()
+        client.get_service_info.side_effect = lambda type_, name, timeout: advertised[name]
+        browser = Mock()
+
+        def start(zc, service, handlers):
+            self.assertEqual(service, kind)
+            for name in advertised:
+                handlers[0](zc, service, name, zeroconf.ServiceStateChange.Added)
+            handlers[0](zc, service, "Gone." + kind, zeroconf.ServiceStateChange.Removed)
+            return browser
+
+        with (
+            patch.object(zeroconf, "Zeroconf", return_value=nullcontext(client)),
+            patch.object(zeroconf, "ServiceBrowser", side_effect=start),
+            patch("ptouch.discovery.time.sleep"),
+        ):
+            self.assertEqual(_bonjour(), {HOST: "Label"})
+            self.assertEqual(client.get_service_info.call_count, 3)
+            browser.cancel.assert_called_once()

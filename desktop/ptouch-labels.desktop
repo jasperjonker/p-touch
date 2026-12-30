@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=P-touch Labels
+Comment=Design labels, review batches and print to a Brother PT-P950NW
+Exec=/opt/ptouch-labels/ptouch
+Icon=ptouch-labels
+Terminal=false
+Categories=Graphics;Publishing;
+StartupWMClass=ptouch-labels

@@ -1,0 +1,96 @@
+{
+  "format": "ptouch-labels",
+  "version": 1,
+  "design": {
+    "name": "Asset tags",
+    "items": [
+      {
+        "kind": "image",
+        "data": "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",
+        "size": 16,
+        "threshold": 142,
+        "x": 0,
+        "y": 0,
+        "vertical": "center",
+        "rotation": 0,
+        "id": "logo",
+        "locked": true
+      },
+      {
+        "kind": "text",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "vertical": "center",
+        "value": "0042",
+        "font": "Mono",
+        "size": 12,
+        "bold": true,
+        "italic": false,
+        "fit": true,
+        "align": "center",
+        "spacing": 0.3,
+        "id": "serial",
+        "role": "serial",
+        "maxSize": 38,
+        "locked": true,
+        "field": "asset"
+      },
+      {
+        "kind": "qr",
+        "id": "qr",
+        "x": 0,
+        "y": 0,
+        "vertical": "center",
+        "format": "qr",
+        "rotation": 0,
+        "size": 16,
+        "ecc": "M",
+        "version": 0,
+        "value": "0042",
+        "role": "serialQR",
+        "linked": true,
+        "sourceId": "serial",
+        "locked": true
+      }
+    ],
+    "layout": "row",
+    "gap": 3,
+    "align": "center",
+    "margin": 1,
+    "length": 72,
+    "border": false,
+    "tapeWidth": 24,
+    "copies": 1,
+    "quality": true,
+    "page": 0,
+    "batch": {
+      "source": "asset-tags.csv",
+      "sheet": "",
+      "key": "asset",
+      "columns": [
+        {
+          "id": "asset",
+          "name": "ID"
+        }
+      ],
+      "rows": [
+        {
+          "id": "asset-0042",
+          "cells": [
+            "0042"
+          ],
+          "selected": true
+        },
+        {
+          "id": "asset-0043",
+          "cells": [
+            "0043"
+          ],
+          "selected": true
+        }
+      ]
+    },
+    "selectedId": "serial"
+  }
+}

@@ -1,4 +1,4 @@
-name: Linux checks
+name: Desktop checks
 
 on:
   pull_request:
@@ -50,27 +50,18 @@ jobs:
           echo "$PRETTY_NAME on $(date -u +%F)"
           case "$ID" in
             fedora)
-              dnf install -y git tar gzip ca-certificates dbus-daemon xorg-x11-server-Xvfb xorg-x11-xauth \
-                gcc pkgconf-pkg-config python3-devel glib2-devel libffi-devel cairo-devel cairo-gobject-devel gobject-introspection gtk4 webkitgtk6.0 \
-                fontconfig liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts cups-client
-              rpm -q gtk4 webkitgtk6.0 liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts
+              dnf install -y git tar gzip ca-certificates cups-client libstdc++ libglvnd-glx glib2 fribidi
               ;;
             debian|ubuntu)
               export DEBIAN_FRONTEND=noninteractive
               apt-get update
-              apt-get install -y --no-install-recommends git tar gzip ca-certificates dbus-daemon xvfb xauth \
-                gcc pkg-config python3-dev python3-venv libgirepository-2.0-dev libffi-dev libcairo2-dev \
-                gir1.2-gtk-4.0 gir1.2-webkit-6.0 fontconfig fonts-liberation cups-client
-              dpkg-query -W gir1.2-gtk-4.0 gir1.2-webkit-6.0 fonts-liberation
+              apt-get install -y --no-install-recommends git tar gzip ca-certificates cups-client libgl1 libglib2.0-0t64 libfribidi0
               ;;
             arch)
-              pacman -Syu --needed --noconfirm git tar gzip ca-certificates dbus xorg-server-xvfb xorg-xauth \
-                base-devel python glib2-devel libffi cairo gobject-introspection-runtime gtk4 webkitgtk-6.0 fontconfig ttf-liberation cups
-              pacman -Q gtk4 webkitgtk-6.0 ttf-liberation
+              pacman -Syu --needed --noconfirm git tar gzip ca-certificates cups libglvnd glib2 fribidi
               ;;
             *) echo "Unsupported Linux image: $ID" >&2; exit 1 ;;
           esac
-          fc-match -f '%{file}\n' 'Liberation Sans:bold'
           command -v lp lpstat
           test -x /usr/bin/lp && test -x /usr/bin/lpstat
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,18 +84,65 @@ jobs:
       - name: Run offline tests
         run: .venv/bin/python -m unittest -v
       - name: Install the wheel and test entry points
-        if: github.event_name == 'pull_request'
         run: .venv/bin/python scripts/check_package.py
-      - name: Install the wheel and exercise the simulated editor
-        if: github.event_name != 'pull_request'
-        env:
-          GDK_BACKEND: x11
-          GSK_RENDERER: cairo
-          LIBGL_ALWAYS_SOFTWARE: "1"
-          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-          # Docker blocks the nested namespaces WebKit requests through Bubblewrap.
-          # Only this isolated test loads the bundled editor with a simulated printer.
-          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+
+  desktop:
+    name: Native desktop on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - name: Install Qt runtime dependencies
+        if: runner.os == 'Linux'
         run: |
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1440x1000x24' \
-            .venv/bin/python scripts/check_package.py --editor
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libnss3 libfribidi0 libasound2t64 libxcb-dri3-0 libxfixes3 libxkbfile1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libgbm1
+      - name: Install Inno Setup when missing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not ((Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") -or
+                    (Test-Path "C:\Program Files\Inno Setup 7\ISCC.exe"))) {
+            choco install innosetup --yes --no-progress
+          }
+      - run: uv sync --locked --group dev --group package
+      - name: Test source, batch limits and installed wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            export DYLD_LIBRARY_PATH="$PWD/desktop/macos-arm64"
+          fi
+          uv run --no-sync python -m unittest -v
+          uv run --no-sync python scripts/check_large_batch.py
+          uv run --no-sync python scripts/check_package.py --editor
+      - name: Build and verify the standalone app offline
+        run: uv run --no-sync python scripts/build_desktop.py
+      - name: Keep local test packages with this workflow run
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ptouch-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.pkg
+            dist/*.exe
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7

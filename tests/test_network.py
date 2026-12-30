@@ -60,6 +60,23 @@ class NetworkStatus(unittest.TestCase):
         self.assertEqual((device["width"], device["ink"], device["tape"]), (9, "Black", "Yellow"))
         self.assertEqual(device["error"], "")
 
+    def test_optional_printer_identity_is_read_from_same_target(self):
+        def respond(dispatcher, auth, target, request, cbFun, cbCtx):
+            [(oid, _)] = v1.apiPDU.get_varbinds(request)
+            self.assertIs(target, self.target.return_value)
+            value = packet() if tuple(oid) == OID else v1.OctetString(b"UNIT0004")
+            response = v1.apiPDU.get_response(request)
+            v1.apiPDU.set_varbinds(response, [(oid, value)])
+            cbFun(dispatcher, None, None, response, cbCtx)
+
+        self.send.side_effect = respond
+        self.assertEqual(network.status(HOST, identity=True)["unit"], "UNIT0004")
+        self.assertEqual(self.send.call_count, 2)
+        [(oid, _)] = v1.apiPDU.get_varbinds(self.send.call_args.args[-1])
+        self.assertEqual(tuple(oid), network.SERIAL_OID)
+        self.reply(packet())
+        self.assertEqual(network.status(HOST, identity=True)["unit"], "")
+
     def test_bad_replies(self):
         for value, oid in [
             (packet(model=0x71), OID),

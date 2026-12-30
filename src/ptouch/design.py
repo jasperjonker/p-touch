@@ -2,11 +2,14 @@
 
 import base64
 import io
+import math
+from functools import partial
 from typing import NamedTuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from .artwork import Placement, dots, fine_tile, fit_text, tile_for
+from .fonts import MissingFont
 from .media import DPM, FEED, TAPE
 from .templates import template_layout
 
@@ -27,22 +30,138 @@ class Layout(NamedTuple):
     warning: str = ""
 
 
+class ObjectError(ValueError):
+    """Identify which object needs attention even when no artwork can be drawn."""
+
+    def __init__(self, index, message):
+        self.object_index = index
+        super().__init__(f"Object {index + 1} • {message}")
+
+
 def resolve_links(items):
     """Resolve linked QR/barcode values, even in designs loaded without the editor."""
     first = next((i for i in items if i["kind"] == "text"), None)
     serial = next((i for i in items if i["kind"] == "text" and i.get("role") == "serial"), None)
-    for item in items:
+    for index, item in enumerate(items):
         if item.get("linked"):
-            source = serial if item.get("role") == "serialQR" else first
-            if source is None:
-                raise ValueError(
-                    "The linked code lost its source. Undo the deletion or unlink the code and check its value."
+            if item.get("sourceId"):
+                source = next(
+                    (i for i in items if i.get("id") == item["sourceId"] and i["kind"] == "text"),
+                    None,
+                )
+            else:
+                source = serial if item.get("role") == "serialQR" else first
+            if source is None or source.get("linked"):
+                raise ObjectError(
+                    index,
+                    "The linked code lost its source. Undo the deletion or unlink the code and check its value.",
                 )
             item = dict(item, value=source["value"])
         yield item
 
 
-def measure(doc, width, batch_length=None):
+FACTORS = {"start": 0, "center": 0.5, "end": 1}
+
+
+def _anchored(item, axis, extent, size):
+    pin = item.get("pin" + axis.upper())
+    return round((extent - size) * FACTORS[pin]) if pin else dots(item.get(axis, 0))
+
+
+def _fit_row(tiles, flexible, available):
+    """Keep fixed artwork and the full quiet zones. Lower a common type ceiling until it fits."""
+    if not flexible or sum(tile.width for _, tile, _ in tiles) <= available:
+        return
+    fixed = sum(tile.width for index, (_, tile, _) in enumerate(tiles) if index not in flexible)
+    lo, hi = 2, max(round(tiles[i][2] * 2) for i in flexible)
+    best = None
+    while lo <= hi:
+        cap = (lo + hi) // 2
+        trial = {}
+        for i in flexible:
+            item, tile, size = tiles[i]
+            point = min(size, max(cap / 2, math.ceil(item.get("minSize", 1) * 2) / 2))
+            trial[i] = item, tile if size == point else tile_for(dict(item, size=point)), point
+        if fixed + sum(tile.width for _, tile, _ in trial.values()) <= available:
+            best = trial
+            lo = cap + 1
+        else:
+            hi = cap - 1
+    if not best:
+        raise ObjectError(
+            max(flexible, key=lambda i: tiles[i][1].width),
+            "The text cannot fit at its minimum size. Allow more length or reduce the gap.",
+        )
+    for i, part in best.items():
+        tiles[i] = part
+
+
+def _clear(item, obstacles, room, gap, horizontal, tile):
+    """Check both axes after rotation and pinning, including the protected code margins."""
+    x = _anchored(item, "x", horizontal, tile.width)
+    y = _anchored(item, "y", room, tile.height)
+    for other, art in obstacles:
+        nx = _anchored(other, "x", horizontal, art.width)
+        ny = _anchored(other, "y", room, art.height)
+        if (
+            x + tile.width + gap <= nx
+            or nx + art.width + gap <= x
+            or y + tile.height + gap <= ny
+            or ny + art.height + gap <= y
+        ):
+            continue
+        if other["kind"] == "box" and not other.get("reverse"):
+            # An outline can frame a label. Only its strokes occupy space.
+            inset = gap + max(1, dots(other["stroke"]))
+            if (
+                nx + inset <= x
+                and x + tile.width <= nx + art.width - inset
+                and ny + inset <= y
+                and y + tile.height <= ny + art.height - inset
+            ):
+                continue
+        return False
+    return True
+
+
+def _fit_free(item, tiles, horizontal, room, gap, protected):
+    obstacles = [
+        (other, tile)
+        for other, tile, _ in tiles
+        if tile is not None and (other.get("locked") or other["kind"] in ("qr", "barcode"))
+    ]
+    available = horizontal if item.get("pinX") else horizontal - max(0, dots(item.get("x", 0)))
+    vertical = room if item.get("pinY") else room - max(0, dots(item.get("y", 0)))
+    clear = partial(_clear, item, obstacles, room, gap)
+    tile, size = fit_text(
+        item, available, vertical, fits=partial(clear, horizontal) if obstacles else None
+    )
+    if obstacles:
+        protected.append((clear, tile))
+    return tile, size
+
+
+def _free_length(tiles, protected, minimum, maximum):
+    """Find a compact length without moving centered or end-pinned artwork into fitted text."""
+    needed = max(
+        tile.width + (0 if item.get("pinX") else max(0, dots(item.get("x", 0))))
+        for item, tile, _ in tiles
+    )
+    low, high = max(needed, minimum), maximum
+    # The initial fit was checked at the full extent. Most layouts already fit at
+    # their natural size, so only search when pins move into reserved space.
+    if all(clear(low, tile) for clear, tile in protected):
+        return low
+    while low < high:
+        mid = (low + high) // 2
+        if all(clear(mid, tile) for clear, tile in protected):
+            high = mid
+        else:
+            low = mid + 1
+    return low
+
+
+def measure(doc, width, batch_length=None, *, row_widths=None, draw_fixed=tile_for):
     """Compute all positions in 360 dpi dots. High resolution changes pixels only."""
     paper, printable, _ = TAPE[width]
     items = list(resolve_links(doc["items"]))
@@ -59,15 +178,41 @@ def measure(doc, width, batch_length=None):
 
     gap = dots(doc.get("gap", 1))
     row = doc["layout"] == "row"
-    tiles = []
-    for item in items:
-        if item["kind"] == "text" and item.get("fit"):
-            tile, size = fit_text(item, dots(doc["length"] or 500) - 2 * left, room)
-        else:
-            tile, size = tile_for(item), None
-        tiles.append((item, tile, size))
+    horizontal = (dots(doc["length"]) if doc["length"] else (batch_length or dots(500))) - 2 * left
+    flexible = {
+        index
+        for index, i in enumerate(items)
+        if i["kind"] == "text"
+        and i.get("fit")
+        and not (i.get("allowBlank") and not i.get("value", "").strip())
+    }
+    tiles = [(item, None, None) for item in items]
+    protected = []
+    # Measure fixed artwork first, then locked text. Free text must see every obstacle
+    # regardless of where it was added in the layer list.
+    for index in sorted(
+        range(len(items)), key=lambda i: (i in flexible, not items[i].get("locked"))
+    ):
+        item = items[index]
+        try:
+            if index in flexible:
+                if row:
+                    tile, size = fit_text(item, horizontal, room)
+                else:
+                    tile, size = _fit_free(item, tiles, horizontal, room, gap, protected)
+            else:
+                tile, size = draw_fixed(item), None
+        except MissingFont as exc:
+            exc.object_index = index
+            raise
+        except ValueError as exc:
+            raise ObjectError(index, exc) from exc
+        tiles[index] = item, tile, size
+    if row:
+        _fit_row(tiles, flexible, horizontal - gap * (len(tiles) - 1))
 
-    total = sum(tile.width for _, tile, _ in tiles) + gap * (len(tiles) - 1)
+    widths = row_widths if row_widths is not None else [tile.width for _, tile, _ in tiles]
+    total = sum(widths) + gap * (len(tiles) - 1)
     if doc["length"]:
         length = dots(doc["length"])
     elif batch_length is not None:
@@ -75,32 +220,24 @@ def measure(doc, width, batch_length=None):
     elif not items:
         length = dots(36)
     else:
-        needed = (
-            total
-            if row
-            else max(
-                tile.width + (0 if item.get("pinX") else max(0, dots(item.get("x", 0))))
-                for item, tile, _ in tiles
-            )
-        )
+        needed = total if row else _free_length(tiles, protected, dots(12) - 2 * left, horizontal)
         length = max(dots(12), 2 * left + needed)
     if length > dots(500) or length < dots(10) or 2 * left >= length:
         raise ValueError("Use a label length of 10–500 mm with space for the margins.")
 
-    factors = {"start": 0, "center": 0.5, "end": 1}
-    cursor = round((length - 2 * left - total) * factors[doc["align"]])
+    cursor = round((length - 2 * left - total) * FACTORS[doc["align"]])
     parts = []
-    for item, tile, size in tiles:
+    for (item, tile, size), cell in zip(tiles, widths, strict=True):
         # Align the final rotated artwork, not the unrotated input dimensions.
         if row:
-            x = cursor
+            x = cursor + (cell - tile.width) // 2
         elif item.get("pinX"):
-            x = round((length - 2 * left - tile.width) * factors[item["pinX"]])
+            x = round((length - 2 * left - tile.width) * FACTORS[item["pinX"]])
         else:
             x = dots(item.get("x", 0))
         vertical = item["vertical"] if row else item.get("pinY")
-        y = round((room - tile.height) * factors[vertical]) if vertical else dots(item.get("y", 0))
-        cursor += tile.width + gap
+        y = round((room - tile.height) * FACTORS[vertical]) if vertical else dots(item.get("y", 0))
+        cursor += cell + gap
         parts.append(Placement(item, tile, size, x + left, y))
     warning = ""
     if any(item["kind"] == "qr" and item.get("smallest") for item in items):
@@ -146,9 +283,11 @@ def _template_box(boxes):
     }
 
 
-def compose(doc, width, *, batch_length=None, high_res=False):
+def compose(doc, width, *, batch_length=None, high_res=False, row_widths=None, draw_fixed=tile_for):
     paper, printable, _ = TAPE[width]
-    length, left, top, room, border, parts, warning = measure(doc, width, batch_length)
+    length, left, top, room, border, parts, warning = measure(
+        doc, width, batch_length, row_widths=row_widths, draw_fixed=draw_fixed
+    )
     scale = 2 if high_res else 1
     canvas = Image.new("L", (length, paper), 255)
     if border:
@@ -180,11 +319,26 @@ def compose(doc, width, *, batch_length=None, high_res=False):
                 "size": size,
             }
         )
+        if item["kind"] in ("qr", "barcode"):
+            boxes[-1]["codeValue"] = tile.info.get("codeValue", item.get("value", ""))
         if high_res:
             tile = fine_tile(item, tile, size)
         area = (x * scale, top + y, x * scale + tile.width, top + y + tile.height)
         canvas.paste(ImageChops.darker(canvas.crop(area), tile), area)
+    extra = {}
     if doc.get("template"):
+        # Freeze this exact printed page for manual editing. Retain the measured
+        # coordinates before combining repeats into a single selection boundary.
+        extra["placements"] = [
+            {
+                "value": item["value"],
+                "size": size if size is not None else item["size"],
+                "rotation": item["rotation"],
+                "x": round((x - left) / DPM, 3),
+                "y": round(y / DPM, 3),
+            }
+            for item, _, size, x, y in parts
+        ]
         boxes = [_template_box(boxes)]
     elif overlap := _protect_codes(parts, boxes):
         errors.append(overlap)
@@ -192,6 +346,7 @@ def compose(doc, width, *, batch_length=None, high_res=False):
     if not ImageOps.invert(mono).getbbox():
         errors.append("Add text, a code or an image to begin.")
     return mono, {
+        **extra,
         "boxes": boxes,
         "w": length,
         "h": paper,
@@ -199,5 +354,6 @@ def compose(doc, width, *, batch_length=None, high_res=False):
         "top": top,
         "room": room,
         "error": errors[0] if errors else "",
+        "problemObject": next((i for i, b in enumerate(boxes) if b["outside"]), None),
         "warning": warning,
     }

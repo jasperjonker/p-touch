@@ -1,16 +1,18 @@
 let offlineReason = "Checking printer…";
-function qualityStatus() {
-  const enabled = $("quality").checked;
-  const info = $("qualityInfo");
-  info.textContent = !enabled
+function qualityText(enabled, intended = width) {
+  return !enabled
     ? "Standard · 360 dpi"
-    : !device
+    : !device || device.width !== intended
       ? "Check printer for 720 dpi"
       : device.high_res_capable
         ? "360 × 720 dpi · slower"
         : "Standard · 360 dpi";
+}
+function qualityStatus() {
+  const enabled = $("quality").checked;
+  $("qualityInfo").textContent = qualityText(enabled);
   const reason = $("qualityReason");
-  reason.hidden = !enabled || !device || device.high_res_capable;
+  reason.hidden = !enabled || !device || device.width !== width || device.high_res_capable;
   reason.textContent = device?.error
     ? "Check the printer status."
     : "720 dpi needs AC power and black ink on laminated tape.";
@@ -30,15 +32,10 @@ function printerBlock(expectedWidth) {
   return "";
 }
 function render() {
+  qualityStatus();
   updateSequence();
 
-  for (const item of doc.items) {
-    if (item.linked) {
-      const first = textSource(item);
-      if (first) item.value = first.value;
-      // A missing source must block printing until the user restores or unlinks it.
-    }
-  }
+  identifyItems();
   const id = ++seq;
   clearTimeout(timer);
   clearTimeout(saveTimer);
@@ -46,7 +43,16 @@ function render() {
   $("redo").disabled = !redo.length;
   $("print").disabled = $("export").disabled = $("addQueue").disabled = true;
   timer = setTimeout(
-    () => post("render", { doc, width, page, device, quality: $("quality").checked, id }),
+    () =>
+      post("render", {
+        doc,
+        width,
+        page,
+        device,
+        copies: +$("copies").value,
+        quality: $("quality").checked,
+        id,
+      }),
     18,
   );
   saveTimer = setTimeout(() => persist(), 400);
@@ -69,61 +75,26 @@ function paintBoxes() {
       "%;height:" +
       (100 * b.h) / result.h +
       "%";
-    el.onpointerdown = (e) => {
-      if (e.button !== 0 || doc.template) return;
-      e.preventDefault();
-      select(n);
-      drag = {
-        x: e.clientX,
-        y: e.clientY,
-        baseX: b.x - result.left,
-        baseY: b.y - result.top,
-        scale: result.w / $("sheet").clientWidth,
-        maxX: result.w - result.left * 2 - b.w,
-        maxY: result.room - b.h,
-        started: false,
-      };
-    };
+    el.classList.toggle("selected", members().includes(n));
+    el.classList.toggle("locked", !!doc.items[n]?.locked);
+    el.classList.toggle("text", doc.items[n]?.kind === "text");
+    el.onpointerdown = (e) => startDrag(e, n, b);
     hits.append(el);
   });
 }
-window.onpointermove = (e) => {
-  if (!drag) return;
-  if (!e.buttons) {
-    drag = null;
-    return;
-  }
-  const dx = e.clientX - drag.x,
-    dy = e.clientY - drag.y;
-  if (!drag.started) {
-    if (Math.abs(dx) + Math.abs(dy) < 3) return;
-    snapshot();
-    if (doc.layout === "row") changeLayout(true);
-    drag.started = true;
-  }
-  const clamp = (v, m) => Math.max(0, Math.min(m, v));
-  if (Math.abs(dx) >= 2 || !active().pinX)
-    manual(active(), "x", r2(clamp(drag.baseX + dx * drag.scale, drag.maxX) / D));
-  if (Math.abs(dy) >= 2 || !active().pinY)
-    manual(active(), "y", r2(clamp(drag.baseY + dy * drag.scale, drag.maxY) / D));
-  if (!doc.length) doc.length = r2(result.w / D);
-  if (!drag.frame)
-    drag.frame = requestAnimationFrame(() => {
-      if (drag) {
-        drag.frame = 0;
-        directRender();
-      }
-    });
-};
 function directRender() {
   clearTimeout(timer);
   $("print").disabled = $("export").disabled = $("addQueue").disabled = true;
-  post("render", { doc, width, page, device, quality: $("quality").checked, id: ++seq });
+  post("render", {
+    doc,
+    width,
+    page,
+    device,
+    copies: +$("copies").value,
+    quality: $("quality").checked,
+    id: ++seq,
+  });
 }
-window.onpointerup = () => {
-  if (drag?.started) refresh();
-  drag = null;
-};
 function scale() {
   if (!result?.png) return;
   const view = $("viewport");
@@ -134,15 +105,34 @@ function scale() {
     ) * zoom;
   $("sheet").style.width = result.w * factor + "px";
   $("sheet").style.height = result.h * factor + "px";
+  positionEditor();
   $("fit").textContent = zoom === 1 ? "Fit" : Math.round(zoom * 100) + "%";
 }
-new ResizeObserver(scale).observe($("viewport"));
+new ResizeObserver(() => requestAnimationFrame(scale)).observe($("viewport"));
 
+// A shortcut during typing can only request review of that exact edit.
+let pendingReview = null;
+function reviewCurrent() {
+  pendingReview = null;
+  if (busy || document.querySelector("dialog[open]")) return;
+  if (result?.id !== seq) {
+    pendingReview = seq;
+    return;
+  }
+  if ($("print").disabled) {
+    message(
+      result.error ||
+        result.blocked ||
+        (!device ? "Offline · Choose Cuts → Save proof to review all labels." : $("print").title),
+    );
+    return;
+  }
+  $("print").click();
+}
 function canPrint() {
   const valid = result?.id === seq && result?.png && !result?.error;
-  $("export").disabled = !valid;
-  const n = numberedItem()?.numbering;
-  const tooMany = n && seriesCount(n) * Number($("copies").value) > 500;
+  $("export").disabled = busy || !valid;
+  const tooMany = doc && labelCount({ doc, copies: Number($("copies").value) }) > 500;
   const invalidCopies = !$("copies").checkValidity() || !+$("copies").value;
   const problem = tooMany
     ? "The limit is 500 labels including copies."
@@ -150,10 +140,10 @@ function canPrint() {
       ? "Choose 1–20 copies."
       : !valid
         ? "Check the label preview."
-        : "";
+        : result?.blocked || "";
   $("addQueue").disabled = busy || !!problem;
   $("addQueue").title = problem || "Keep a copy in this session";
-  const reason = problem || printerBlock(width);
+  const reason = problem || printerBlock(width) || result?.printBlocked;
   $("print").disabled = !!reason;
   $("print").title = reason || "Review and print this design";
 }
@@ -183,33 +173,55 @@ function preview(data) {
   }
   result = data;
 
-  $("warning").textContent = data.error || data.warning || "";
+  $("fixRow").hidden = !(doc.batch && data.problemRow);
+  $("fixRow").textContent = "Review row " + data.problemRow;
+  $("fixObject").hidden = !Number.isInteger(data.problemObject) || !doc.items[data.problemObject];
+  $("fixObject").textContent = "Edit object " + (data.problemObject + 1);
+  $("problems").hidden = $("fixRow").hidden && $("fixObject").hidden;
+  $("warning").textContent = data.error || data.blocked || data.printBlocked || data.warning || "";
   $("warning").hidden = !$("warning").textContent;
-  $("sheet").style.visibility = data.png ? "visible" : "hidden";
+  $("sheet").style.visibility = data.png || typing ? "visible" : "hidden";
+  $("art").hidden = !data.png;
+  $("sizeSummary").textContent = (data.png ? (data.w / D).toFixed(1) + " × " : "") + mm(width);
+  $("pageSummary").textContent = data.plan?.page || "";
+  const compact = data.compact;
+  $("compact").hidden = !compact || (!!device?.width && device.width !== width);
+  if (compact) {
+    const length = (compact.w / D).toFixed(1);
+    const savedLength = ((data.w - compact.w) / D).toFixed(1);
+    $("compact").textContent = "Compact · " + length + " mm at " + compact.size + " pt";
+    $("compact").title =
+      "Limit the text size for a label " + savedLength + " mm shorter. Undo restores the original.";
+  }
   $("hint").textContent = "";
   if (data.png) {
     const live = device?.width === width;
     $("sheet").style.background = live ? device.bg : "#fff";
     $("art").style.background = live ? device.fg : "#111";
+    $("inlineEdit").style.color = live ? device.fg : "#111";
     $("art").style.maskImage = 'url("data:image/png;base64,' + data.png + '")';
-    $("measure").textContent = (data.w / D).toFixed(1) + (numberedItem() ? " mm each" : " mm");
+    $("measure").textContent =
+      (data.w / D).toFixed(1) + (numberedItem() || doc.batch ? " mm each" : " mm");
     $("heightLabel").textContent = mm(width);
 
     $("hint").textContent =
       device && device.width !== width
         ? printerBlock(width)
         : !device
-          ? "Offline preview · Edit, export or add to the queue."
+          ? "Offline preview · Click the label to edit or start typing."
           : doc.template
             ? "Edit the template settings to adjust the layout."
             : doc.layout === "row"
-              ? "Drag an object to position it freely."
+              ? "Click text to edit · Drag to place · Shift + Enter for a new line"
               : "Drag to move · Arrow keys to nudge · Shift for 1 mm";
     scale();
     paintBoxes();
   }
   dimensions();
   canPrint();
+  updateFinishing();
+  if (pendingReview === data.id) reviewCurrent();
+  else pendingReview = null;
 }
 function deviceInfo(data, reason = "") {
   device = data;

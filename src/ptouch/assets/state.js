@@ -1,7 +1,9 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const post = (op, data = {}) =>
-  window.webkit.messageHandlers.studio.postMessage(JSON.stringify({ op, ...data }));
+let hostBridge;
+function post(op, data = {}) {
+  hostBridge.post(JSON.stringify({ op, ...data }));
+}
 const escapeHTML = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -10,6 +12,11 @@ const escapeHTML = (s) =>
     .replaceAll('"', "&quot;");
 const copy = (obj) => JSON.parse(JSON.stringify(obj));
 const icons = {
+  format: "M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zM13 14h4v6h-4z",
+  batch: "M3 4h18v16H3zM3 9h18M3 14h18M10 9v11",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
+  file: "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h5",
+  cut: "M4 4a3 3 0 1 0 .1 0M4 14a3 3 0 1 0 .1 0M7 9l13 11M7 15 20 4",
   tag: "M3 4h10l8 8-9 9-9-9z M7 8h.2",
   text: "M4 7V4h16v3M12 4v16M8 20h8",
   barcode: "M3 5v14M6 5v14M8 5v14M12 5v14M16 5v14M18 5v14M21 5v14",
@@ -57,6 +64,8 @@ const linearFormats = {
   ean13: "EAN-13",
   ean8: "EAN-8",
   upca: "UPC-A",
+  "databar-expanded": "GS1 DataBar Expanded · GTIN-14",
+  "databar-stacked": "GS1 DataBar Expanded Stacked · GTIN-14",
 };
 const codeFormats = {
   "QR codes": { qr: "QR code", microqr: "Micro QR", rmqr: "Rectangular QR (rMQR)" },
@@ -70,7 +79,7 @@ const codeFormats = {
 };
 
 // The native renderer supplies tape geometry, symbol sizes and simple label defaults.
-let widths, D, rooms, simple, symbolSizes;
+let widths, D, initialFeed, rooms, simple, symbolSizes;
 const mm = (w) => (w === 4 ? 3.5 : w) + " mm";
 let doc,
   chosen = 0,
@@ -97,10 +106,15 @@ const r2 = (n) => Math.round(n * 100) / 100;
 function setCodeFormat(item, format) {
   // Keep the saved design kinds and remember each family's print settings.
   const h = room();
+  if (item.format !== format) delete item.zeroFill;
   item.format = format;
   item.version = 0;
   if (Object.hasOwn(linearFormats, format)) {
     item.kind = "barcode";
+    if (format.startsWith("databar-")) {
+      item.module = 2;
+      item.caption = false;
+    }
     item.module ??= 3;
     item.caption ??= h > 4;
     item.captionSize ??= 6;
@@ -149,6 +163,10 @@ const blank = () => ({
 });
 
 function message(s) {
+  if ($("batchDialog").open) {
+    $("batchError").textContent = s;
+    return;
+  }
   if ($("queueDialog").open) {
     $("queueFeedback").textContent = s;
     return;
@@ -161,7 +179,7 @@ function message(s) {
 function snapshot(key = "") {
   const now = Date.now();
   if (!key || key !== previousEdit || now - lastTime > 750) {
-    undo.push([copy(doc), chosen]);
+    undo.push([copy(capture()), auto]);
     if (undo.length > 50) undo.shift();
   }
   previousEdit = key;
@@ -170,12 +188,12 @@ function snapshot(key = "") {
 }
 function historyStep(from, to) {
   if (!from.length) return;
-  to.push([copy(doc), chosen]);
-  [doc, chosen] = from.pop();
+  to.push([copy(capture()), auto]);
+  const prior = from.pop();
   previousEdit = "";
-  refresh();
+  restore(...prior);
 }
-const libraryData = () => ({ draft: doc, saved, quality: $("quality").checked });
+const libraryData = () => ({ draft: capture(), saved, paused, quality: $("quality").checked });
 
 function persist(notify = false) {
   clearTimeout(saveTimer);
@@ -183,12 +201,17 @@ function persist(notify = false) {
 }
 
 function textSource(item) {
+  if (item.sourceId) return doc.items.find((i) => i.kind === "text" && i.id === item.sourceId);
   return doc.items.find(
     (i) => i.kind === "text" && (item.role !== "serialQR" || i.role === "serial"),
   );
 }
 function refresh() {
-  $("name").value = doc.name;
+  if (typing && active() !== typing.item) stopTyping();
+  selection = new Set([...selection].filter((id) => doc.items.some((i) => i.id === id)));
+  identifyItems();
+  updateProjectTools();
+  $("name").value = doc.name || "";
   render();
   layers();
   inspector();
@@ -205,33 +228,42 @@ function select(i) {
 function layers() {
   const fixed = !!doc.template;
   $("objectTools").hidden = fixed;
+  $("snap").checked = doc.snap !== false;
+  $("groupObjects").textContent = active()?.group ? "Ungroup" : "Group selection";
+  $("groupObjects").disabled = !active()?.group && selection.size < 2;
   $("duplicate").disabled = $("trash").disabled = fixed || !active();
   if (fixed) return;
   $("count").textContent = doc.items.length;
   $("layers").innerHTML = doc.items
     .map((item, index) => {
-      const label = ["image", "box", "line"].includes(item.kind)
-        ? kinds[item.kind]
-        : displayedValue(item) || (item.kind === "barcode" ? "Barcode" : kinds[item.kind]);
+      const label = item.points
+        ? "Line drawing"
+        : ["image", "box", "line"].includes(item.kind)
+          ? kinds[item.kind]
+          : displayedValue(item) || (item.kind === "barcode" ? "Barcode" : kinds[item.kind]);
       return (
         '<button aria-pressed="' +
         (chosen === index) +
         '" data-index="' +
         index +
         '">' +
-        icon(item.kind) +
+        icon(item.locked ? "lock" : item.kind) +
         "<span>" +
         escapeHTML(label) +
         "</span></button>"
       );
     })
     .join("");
-  for (const b of $("layers").children) b.onclick = () => select(+b.dataset.index);
+  for (const b of $("layers").children)
+    b.onclick = (e) => layerSelection(+b.dataset.index, e.shiftKey);
   $("up").disabled = chosen <= 0;
   $("down").disabled = chosen < 0 || chosen >= doc.items.length - 1;
 }
 function add(item) {
   if (doc.template) return;
+  item.id = newId();
+  delete item.locked;
+  delete item.group;
   delete item.role;
   delete item.numbering;
   if (doc.items.length >= 40) return message("Maximum 40 objects per design.");
@@ -250,6 +282,7 @@ function add(item) {
   doc.items.push(item);
   chosen = doc.items.length - 1;
   refresh();
+  togglePanel("format", true);
   if ($("content")) {
     $("content").focus();
     $("content").select();
@@ -282,6 +315,7 @@ function changeLayout(freeze = false) {
   if (!result?.boxes || result.boxes.length !== doc.items.length) return;
   doc.items.forEach((i, n) => {
     const b = result.boxes[n];
+    if (i.fit && b.size) i.maxSize = b.size;
     i.x = r2((b.x - result.left) / D);
     i.y = r2((b.y - result.top) / D);
     i.pinY = i.vertical;
@@ -290,51 +324,4 @@ function changeLayout(freeze = false) {
   });
   if (!doc.length && freeze) doc.length = r2(result.w / D);
   doc.layout = "free";
-}
-
-function library() {
-  $("saved").replaceChildren();
-  if (!saved.length) $("saved").textContent = "Name your design and click Save to add it here.";
-  saved.forEach((d, n) => {
-    const row = document.createElement("div");
-    row.className = "row";
-    const open = document.createElement("button");
-    open.textContent = d.name;
-    open.className = "open";
-    open.onclick = () => {
-      snapshot();
-      doc = copy(d);
-      chosen = doc.items.length ? 0 : -1;
-      refresh();
-      $("designs").close();
-    };
-    const del = document.createElement("button");
-    del.innerHTML = icon("trash");
-    del.title = "Delete design";
-    del.setAttribute("aria-label", "Delete " + d.name);
-    del.onclick = () => {
-      if (del.textContent !== "Delete?") {
-        del.textContent = "Delete?";
-        return;
-      }
-      saved.splice(n, 1);
-      persist();
-      library();
-    };
-    row.append(open, del);
-    $("saved").append(row);
-  });
-  if (!$("designs").open) $("designs").showModal();
-}
-function save() {
-  if (!doc.name.trim()) {
-    $("name").focus();
-    message("Give the design a name first.");
-    return;
-  }
-  doc.name = doc.name.trim();
-  const existing = saved.findIndex((d) => d.name === doc.name);
-  if (existing >= 0) saved[existing] = copy(doc);
-  else saved.unshift(copy(doc));
-  persist(true);
 }
