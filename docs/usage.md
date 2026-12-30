@@ -49,6 +49,7 @@ Open **Margins and border** to change the space at the ends, the gap between obj
 
 - **Barcodes** support Code 128, Code 39, EAN-13, EAN-8 and UPC-A. Use uppercase letters for Code 39. Retail codes accept the data digits or a complete number with a valid check digit. Preserve clear space around codes and increase **Bar width** if scanning is unreliable.
 - **QR codes** include the clear edge used by scanners. Increase the maximum side or shorten the data if the code will not fit. For either code type, **Use first text object as data** keeps the value in sync with the label text.
+- **Deleting linked text** leaves the QR code or barcode editable with the value shown in the preview. For a numbered batch, this keeps just the displayed ID. **Undo** restores the text, link and numbering.
 - **Images** can be PNG, JPEG, BMP, GIF or WebP. Adjust the black threshold to control the monochrome result.
 
 ## Number a batch

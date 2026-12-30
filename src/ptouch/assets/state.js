@@ -222,9 +222,16 @@ function add(item) {
   }
 }
 function remove() {
-  if (doc.template) return;
-  if (!active()) return;
+  const removed = active();
+  if (doc.template || !removed) return;
   snapshot();
+  // Resolve links before another text object can become the first one.
+  for (const item of doc.items) {
+    if (item.linked && textSource(item) === removed) {
+      item.value = displayedValue(removed);
+      item.linked = false;
+    }
+  }
   doc.items.splice(chosen, 1);
   chosen = Math.min(chosen, doc.items.length - 1);
   refresh();
