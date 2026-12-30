@@ -1,19 +1,33 @@
 import unittest
 from unittest.mock import patch
 
+import zxingcpp
 from PIL import Image, ImageOps
 
 from ptouch.design import compose, dots, tile_for
 from ptouch.fonts import MissingFont, font_for, font_path
 from ptouch.printer import FEED, TAPE, decode, raster
 
-CODES = {
-    "qr": "BBX-1",
-    "code39": "BBX-1",
-    "code128": "BBX-1",
-    "ean13": "4006381333931",
-    "ean8": "96385074",
-    "upca": "036000291452",
+MATRIX_CODES = {
+    "qr": zxingcpp.QRCode,
+    "microqr": zxingcpp.MicroQRCode,
+    "rmqr": zxingcpp.RMQRCode,
+    "datamatrix": zxingcpp.DataMatrix,
+    "datamatrix-rect": zxingcpp.DataMatrix,
+    "dmre": zxingcpp.DataMatrix,
+    "aztec": zxingcpp.Aztec,
+    "pdf417": zxingcpp.PDF417,
+    "micropdf417": zxingcpp.MicroPDF417,
+}
+LINEAR_CODES = {
+    "code39": (zxingcpp.Code39, "BBX-1"),
+    "code93": (zxingcpp.Code93, "BBX-1"),
+    "code128": (zxingcpp.Code128, "BBX-1"),
+    "itf": (zxingcpp.ITF, "00123456"),
+    "codabar": (zxingcpp.Codabar, "A1234B"),
+    "ean13": (zxingcpp.EAN13, "4006381333931"),
+    "ean8": (zxingcpp.EAN8, "96385074"),
+    "upca": (zxingcpp.UPCA, "036000291452"),
 }
 
 
@@ -23,7 +37,7 @@ def document(*items):
 
 def code(sym, value):
     return {
-        "kind": "qr" if sym == "qr" else "barcode",
+        "kind": "qr" if sym in MATRIX_CODES else "barcode",
         "value": value,
         "vertical": "center",
         "size": 7.4,
@@ -87,10 +101,64 @@ class Tests(unittest.TestCase):
                 self.assertEqual(im.tobytes(), unpack(im, w).tobytes())
 
     def test_barcodes(self):
-        for sym, value in CODES.items():
-            im, info = compose(document(code(sym, value)), 9)
-            self.assertFalse(info["error"])
-            self.assertEqual(im.tobytes(), unpack(im, 9).tobytes())
+        matrices = {sym: (fmt, "BBX-1") for sym, fmt in MATRIX_CODES.items()}
+        for sym, (fmt, value) in (matrices | LINEAR_CODES).items():
+            with self.subTest(sym=sym):
+                im, info = compose(document(code(sym, value)), 9)
+                self.assertFalse(info["error"])
+                printed = unpack(im, 9)
+                self.assertEqual(im.tobytes(), printed.tobytes())
+                scan = zxingcpp.read_barcode(printed, formats=fmt)
+                self.assertIsNotNone(scan)
+                self.assertEqual(scan.format, fmt)
+                # UPC-A is also readable as EAN-13 with a leading zero.
+                self.assertIn(scan.text, (value, "0" + value) if sym == "upca" else (value,))
+
+    def test_smallest_print_size_on_6mm_tape(self):
+        for sym, value, side in (("qr", "PRN-001", 29), ("microqr", "12345", 15)):
+            with self.subTest(sym=sym):
+                item = dict(code(sym, value), size=4.5, smallest=True)
+                image, info = compose(document(item), 6)
+                self.assertFalse(info["error"])
+                self.assertIn("hard to scan", info["warning"])
+                self.assertEqual((info["boxes"][0]["w"], info["boxes"][0]["h"]), (side, side))
+                self.assertEqual(zxingcpp.read_barcode(unpack(image, 6)).text, value)
+                high_res, _ = compose(document(item), 6, high_res=True)
+                self.assertEqual(high_res, image.resize(high_res.size, Image.Resampling.NEAREST))
+
+        # A longer value must not silently shrink an existing design to one dot.
+        with self.assertRaisesRegex(ValueError, "Smallest print size"):
+            tile_for(dict(code("qr", "https://example.com/a"), size=4.5))
+
+    def test_matrix_unicode(self):
+        for sym in MATRIX_CODES:
+            with self.subTest(sym=sym):
+                value = "ABC-ÅÄÖ"
+                im, info = compose(document(code(sym, value)), 9)
+                self.assertFalse(info["error"])
+                self.assertEqual(zxingcpp.read_barcode(im).text, value)
+
+    def test_matrix_sizes(self):
+        # The grid dimensions below include the clear border used for scanning.
+        for sym, version, width, height in (
+            ("qr", 2, 33, 33),
+            ("microqr", 4, 21, 21),
+            ("rmqr", 2, 63, 11),
+            ("datamatrix", 3, 16, 16),
+            ("datamatrix-rect", 26, 34, 10),
+            ("dmre", 32, 66, 10),
+            ("aztec", 8, 31, 31),
+        ):
+            with self.subTest(sym=sym):
+                item = dict(code(sym, "BBX-1"), version=version, size=5)
+                scale = dots(item["size"]) // height
+                self.assertEqual(tile_for(item).size, (width * scale, height * scale))
+
+    def test_legacy_qr_defaults_to_auto(self):
+        item = code("qr", "BBX-1")
+        expected = tile_for(dict(item, version=0))
+        del item["format"]
+        self.assertEqual(tile_for(item), expected)
 
     def test_free_and_overflow(self):
         item = dict(text(), x=2, y=1)
@@ -105,6 +173,13 @@ class Tests(unittest.TestCase):
             tile_for(code("ean13", "4006381333930"))
         with self.assertRaises(ValueError):
             tile_for(dict(code("qr", "BBX-1"), size=1))
+        for sym, version in (("qr", 41), ("datamatrix", 25), ("datamatrix-rect", 1)):
+            with self.subTest(sym=sym), self.assertRaises(ValueError):
+                tile_for(dict(code(sym, "BBX-1"), version=version))
+        with self.assertRaises(ValueError):
+            tile_for(dict(code("datamatrix", "Too long for 10x10"), version=1))
+        with self.assertRaises(ValueError):
+            tile_for(code("itf", "12345"))
 
     def test_fit(self):
         for width in TAPE:
@@ -114,8 +189,10 @@ class Tests(unittest.TestCase):
             self.assertEqual(im.tobytes(), unpack(im, width).tobytes())
 
     def test_code_overlap(self):
-        doc = dict(document(text(), code("qr", "BBX-1")), layout="free")
-        self.assertIn("scannable", compose(doc, 9)[1]["error"])
+        for sym in ("qr", "datamatrix-rect", "code93"):
+            with self.subTest(sym=sym):
+                doc = dict(document(text(), code(sym, "BBX-1")), layout="free")
+                self.assertIn("scannable", compose(doc, 9)[1]["error"])
 
 
 class Fonts(unittest.TestCase):

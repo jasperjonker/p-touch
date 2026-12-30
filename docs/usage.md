@@ -12,14 +12,14 @@ The editor also keeps one automatic draft. Existing designs keep their saved siz
 
 ## Choose a template
 
-For **QR + asset ID** and **Equipment ID**, set **Tape width** to **6 mm** or wider before choosing the template. On **3.5 mm** tape, **Barcode + caption** starts with the caption hidden.
+On **3.5 mm** tape, **QR + asset ID** and **Equipment ID** start with Micro QR. **Barcode + caption** starts with the caption hidden.
 
 | Template | How to use it |
 | --- | --- |
 | Simple text | Replace `P-Touch` with your own text. Add a line break for multiline text. |
 | Two lines | Put a bin ID (`BIN-03`) on the first line and the contents (`9 mm tape`) on the second. |
 | QR + asset ID | Replace `PRN-001` with your asset ID. The QR code updates with the text. |
-| Barcode + caption | Replace `TAPE-009` with your item code. Choose a barcode type and adjust or hide the caption. |
+| Barcode + caption | Replace `TAPE-009` with your item code. Choose a code format and adjust or hide the caption. |
 | Cable wrap | Replace `USB` with a short ID. Enter the outside diameter and overlap. The ID runs along the cable. |
 | Cable flag | Set the cable diameter and flag side length. Both faces show the same ID, such as `LAN-01`. |
 | Patch panel | Enter the first port ID, number of ports and spacing between port centers. `P-01` starts a strip with `P-01`, `P-02` and so on. |
@@ -49,10 +49,25 @@ Open **Margins and border** to change the space at the ends, the gap between obj
 
 ### Codes and images
 
-- **Barcodes** support Code 128, Code 39, EAN-13, EAN-8 and UPC-A. Use uppercase letters for Code 39. Retail codes accept the data digits or a complete number with a valid check digit. Preserve clear space around codes and increase **Bar width** if scanning is unreliable.
-- **QR codes** include the clear edge used by scanners. Increase the maximum side or shorten the data if the code will not fit. For either code type, **Use first text object as data** keeps the value in sync with the label text.
-- **Deleting linked text** leaves the QR code or barcode editable with the value shown in the preview. For a numbered batch, this keeps just the displayed ID. **Undo** restores the text, link and numbering.
-- **Images** can be PNG, JPEG, BMP, GIF or WebP. Adjust the black threshold to control the monochrome result.
+Choose **Insert → QR code** for any code. Use **Code format** on the right to change the selected object. Its content, position, text link and numbering stay in place. Select **Use first text object as data** to keep the code in sync with label text.
+
+| Format | Size and content |
+| --- | --- |
+| QR code, Micro QR, rectangular QR (rMQR) | Leave **Symbol size** on **Auto** or pick a grid. Standard QR also offers four error correction levels. New codes start with Micro QR when standard QR cannot fit the tape. |
+| Data Matrix | Choose square, rectangular or extended rectangular (DMRE). **Auto** stays within that shape. Grid sizes show width × height in modules. |
+| Code 128, Code 39, Code 93, ITF, Codabar, EAN-13, EAN-8, UPC-A | Choose **Bar width** in printer dots and **Height** in millimeters. Adjust the optional caption separately. |
+| Aztec | Choose a compact or full grid, or use **Auto**. |
+| PDF417, MicroPDF417 | Set **Max height** and let the content determine the grid. |
+
+For 2D codes, **Max height** includes the clear edge. The editor uses whole printer dots for each module, so the printed size shown on the right can be smaller. Try a rectangular format on narrow tape. If the content does not fit a fixed grid, choose **Auto** or a larger grid.
+
+For a small QR code on **6 mm tape**, leave **Symbol size** on **Auto** and select **Smallest print size**. A short ID such as `PRN-001` prints at 2.05 × 2.05 mm including the clear edge, down from 4.09 × 4.09 mm. Micro QR can be even smaller if your reader supports it. This option uses one printer dot per module. Test one physical label with your scanner before printing a batch. Clear the option to restore the previous maximum height.
+
+Use uppercase letters for Code 39. ITF takes an even number of digits, at least four. Start and end Codabar with A–D, for example `A1234B`. Retail codes accept the data digits or a complete number with a valid check digit.
+
+**Deleting linked text** leaves the code editable with the value shown in the preview. For a numbered batch, this keeps just the displayed ID. **Undo** restores the text, link and numbering.
+
+For **Image**, choose a PNG, JPEG, BMP, GIF or WebP file. Adjust the black threshold to control the monochrome result.
 
 ## Number a batch
 
@@ -61,7 +76,7 @@ Open **Margins and border** to change the space at the ends, the gap between obj
 3. Use the arrows above the preview to inspect individual labels. **Auto** length uses the longest label throughout the batch. **Export PNG** saves only the displayed label.
 4. Set **Copies each**. Two copies produce `PRN-001` twice, then `PRN-002` twice, and so on. Each QR code matches its printed ID. **Print** prepares the whole batch. **Add to queue** includes it in a [mixed print job](printing.md#print-several-designs-together).
 
-A single text object, QR code or barcode drives each range. Link a code to the numbered text to keep them in sync. Click the range above the preview to change or remove it. Removing numbering restores the starting text. Saving the design keeps its numbering.
+A single text object or code drives each range. Link a code to the numbered text to keep them in sync. Click the range above the preview to change or remove it. Removing numbering restores the starting text. Saving the design keeps its numbering.
 
 ## Keyboard shortcuts
 

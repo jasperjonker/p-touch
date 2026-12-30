@@ -102,7 +102,10 @@ def measure(doc, width, batch_length=None):
         y = round((room - tile.height) * factors[vertical]) if vertical else dots(item.get("y", 0))
         cursor += tile.width + gap
         parts.append(Placement(item, tile, size, x + left, y))
-    return Layout(length, left, top, room, border, parts)
+    warning = ""
+    if any(item["kind"] == "qr" and item.get("smallest") for item in items):
+        warning = "One dot per module can be hard to scan. Test one printed label before printing a batch."
+    return Layout(length, left, top, room, border, parts, warning)
 
 
 def _protect_codes(parts, boxes):

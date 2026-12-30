@@ -7,6 +7,7 @@ from threading import Thread
 import gi
 from PIL import Image, ImageOps
 
+from .codes import symbol_sizes
 from .design import png
 from .jobs import prepare_job, submit_confirmed
 from .library import Library
@@ -237,6 +238,7 @@ class Studio:
                         "library": self.library.data,
                         "simple": simple_document(),
                         "tape": tape,
+                        "symbolSizes": symbol_sizes(),
                     },
                 )
                 if self.library.error:

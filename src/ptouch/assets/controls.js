@@ -49,15 +49,16 @@ function bind(root, model) {
         if (autoLength && val === "" && !el.validity.badInput) val = 0;
         if (val === "" || !Number.isFinite(+val) || +val < +el.min || +val > +el.max) return;
         val = +val;
-        if (k === "module" || k === "count") val = Math.round(val);
+        if (k === "count") val = Math.round(val);
       }
-      if (k === "rotation") val = +val;
+      if (["rotation", "version", "module"].includes(k)) val = +val;
       const manualSize = k === "size" && obj.kind === "text" && obj.fit;
       if (obj[k] === val && !manualSize && !(k === "x" && obj.pinX) && !(k === "y" && obj.pinY))
         return;
       snapshot(numeric || el.id === "content" ? chosen + k : "");
       if (k === "layout" && val === "free") changeLayout();
       if (k === "x" || k === "y") manual(obj, k, val);
+      else if (k === "format") setCodeFormat(obj, val);
       else obj[k] = val;
       if (k === "fit" && !val && result?.boxes?.[chosen]?.size)
         obj.size = result.boxes[chosen].size;
@@ -204,6 +205,46 @@ function textControls(i) {
     "</div>"
   );
 }
+function codeFormat(item) {
+  const groups = Object.entries(codeFormats).map(([label, formats]) => {
+    const choices = Object.entries(formats).map(([value, title]) =>
+      option(value, title, value === (item.format ?? "qr")),
+    );
+    return `<optgroup label="${label}">${choices.join("")}</optgroup>`;
+  });
+  return field("Code format", `<select data-key="format">${groups.join("")}</select>`);
+}
+function codeControls(item) {
+  if (item.kind === "barcode") {
+    const barWidths = {};
+    for (let n = 2; n <= 12; n++) barWidths[n] = n + " dots";
+    return (
+      grid(
+        dropdown(item, "module", "Bar width", barWidths),
+        num(item, "height", "Height (mm)", 1, 36),
+      ) +
+      check(item, "caption", "Show text under barcode") +
+      (item.caption ? num(item, "captionSize", "Text size (pt)", 2, 24, 0.5) : "")
+    );
+  }
+  const format = item.format ?? "qr";
+  const sizes = symbolSizes[format];
+  const height = item.smallest ? "" : num(item, "size", "Max height (mm)", 1, 36);
+  const correction =
+    format === "qr"
+      ? dropdown(item, "ecc", "Error correction", {
+          L: "Low",
+          M: "Medium",
+          Q: "Quartile",
+          H: "High",
+        })
+      : "";
+  return (
+    (sizes ? dropdown(item, "version", "Symbol size (modules)", { 0: "Auto", ...sizes }) : "") +
+    (height && correction ? grid(height, correction) : height + correction) +
+    check(item, "smallest", "Smallest print size")
+  );
+}
 function inspector() {
   const i = active(),
     root = $("right");
@@ -213,8 +254,10 @@ function inspector() {
     return;
   }
   const t = doc.template;
-  const heading = t ? templates[t.kind][0] : kinds[i.kind];
-  const roles = { serial: "Serial number", deviceName: "Device name", serialQR: "QR data" };
+  const isCode = i.kind === "qr" || i.kind === "barcode";
+  const printedSize = '<p id="dimensions" class="muted"></p>';
+  const heading = t ? templates[t.kind][0] : isCode ? "Code" : kinds[i.kind];
+  const roles = { serial: "Serial number", deviceName: "Device name" };
   const label =
     roles[i.role] ||
     (t?.kind === "panel"
@@ -225,7 +268,8 @@ function inspector() {
           ? "Label text"
           : "Code content");
   let view = '<div class="row title">' + icon(i.kind) + "<h2>" + heading + "</h2></div>";
-  if (["text", "barcode", "qr"].includes(i.kind)) {
+  if (isCode) view += codeFormat(i);
+  if (i.kind === "text" || isCode) {
     view += field(
       label,
       '<textarea id="content" data-key="value" maxlength="600" spellcheck="false" ' +
@@ -237,24 +281,8 @@ function inspector() {
   }
   if (i.kind === "text") {
     view += textControls(i);
-  } else if (i.kind === "barcode") {
-    view +=
-      dropdown(i, "format", "Barcode type", {
-        code128: "Code 128",
-        code39: "Code 39",
-        ean13: "EAN-13",
-        ean8: "EAN-8",
-        upca: "UPC-A",
-      }) +
-      grid(num(i, "module", "Bar width (dots)", 2, 12, 1), num(i, "height", "Height (mm)", 1, 36)) +
-      check(i, "caption", "Show text under barcode") +
-      (i.caption ? num(i, "captionSize", "Text size (pt)", 2, 24, 0.5) : "") +
-      '<p class="muted">Leave both ends clear for scanners.</p>';
-  } else if (i.kind === "qr") {
-    view +=
-      num(i, "size", "Maximum side (mm)", 1, 36) +
-      dropdown(i, "ecc", "Error correction", { L: "Low", M: "Medium", Q: "Quartile", H: "High" }) +
-      '<p class="muted">The size includes the clear edge needed for scanning.</p>';
+  } else if (isCode) {
+    view += codeControls(i) + printedSize;
   } else if (i.kind === "image") {
     view +=
       num(i, "size", "Width (mm)", 0.1, 200) +
@@ -265,14 +293,14 @@ function inspector() {
       (i.kind === "box" ? num(i, "height", "Height (mm)", 0.1, 36) : "") +
       num(i, "stroke", "Stroke (mm)", 0.08, 6, 0.05);
   }
-  if (["barcode", "qr"].includes(i.kind) && !i.numbering && (i.linked || textSource(i))) {
+  if (isCode && !i.numbering && (i.linked || textSource(i))) {
     view += check(
       i,
       "linked",
       i.role === "serialQR" ? "Use serial number" : "Use first text object as data",
     );
   }
-  if (["text", "barcode", "qr"].includes(i.kind) && !i.linked && t?.kind !== "panel") {
+  if ((i.kind === "text" || isCode) && !i.linked && t?.kind !== "panel") {
     view +=
       '<button id="autoNumber">' +
       (i.numbering ? "Edit auto numbering" : "Auto numbering") +
@@ -297,7 +325,7 @@ function inspector() {
         num(i, "spacing", "Line spacing (mm)", 0, 12),
     );
   }
-  view += '<p id="dimensions" class="muted"></p>';
+  if (!isCode) view += printedSize;
   root.innerHTML = view;
   bind(root, i);
   if ($("autoNumber")) {
@@ -319,7 +347,9 @@ function dimensions() {
   }
   const size = $("right").querySelector('[data-key="size"]');
   if (b?.size && active()?.fit && size && document.activeElement !== size) size.value = b.size;
-  if (b && $("dimensions"))
-    $("dimensions").textContent =
-      (b.w / D).toFixed(1) + " × " + (b.h / D).toFixed(1) + " mm printed";
+  const precision = active()?.kind === "qr" ? 2 : 1;
+  if ($("dimensions"))
+    $("dimensions").textContent = b
+      ? (b.w / D).toFixed(precision) + " × " + (b.h / D).toFixed(precision) + " mm printed"
+      : "";
 }

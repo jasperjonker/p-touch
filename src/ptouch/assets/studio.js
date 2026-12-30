@@ -14,6 +14,8 @@ function setup() {
     $(key).insertAdjacentHTML("afterbegin", icon(glyph));
   for (const [kind, name] of Object.entries(kinds)) {
     const b = document.createElement("button");
+    b.dataset.kind = kind;
+    if (kind === "qr") b.title = "Insert a QR code, barcode or Data Matrix";
     b.innerHTML = icon(kind) + name;
     b.onclick = () => (kind === "image" ? post("image") : add(make(kind)));
     $("tools").append(b);
@@ -112,6 +114,7 @@ function setup() {
 function startEditor(data) {
   const o = data.options;
   rooms = data.tape.rooms;
+  symbolSizes = data.symbolSizes;
   D = data.tape.dpm;
   widths = Object.keys(rooms).map(Number);
   simple = data.simple;
