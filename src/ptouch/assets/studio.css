@@ -135,9 +135,14 @@ textarea {
     padding: 4px;
     margin-block: 4px;
     inline-size: anchor-size(width);
-    max-block-size: min(24rem, 58vh);
+    max-block-size: min(24rem, calc(100% - 16px));
     overflow: auto;
     box-shadow: 0 6px 18px #142e5024;
+  }
+  /* Prefer the space below both connection fields, even when there is
+     more room above. Long menus scroll inside the available area. */
+  #connectionForm select::picker(select) {
+    position-try-order: normal;
   }
   option {
     font: inherit;
@@ -619,14 +624,11 @@ aside {
   cursor: move;
   touch-action: none;
 }
-.hit:hover {
-  outline: 1.5px dashed var(--action);
-}
 main:is(.format, .insert) .hit.selected {
   outline: 1.5px solid var(--action);
   outline-offset: 3px;
 }
-.hit.bad {
+.hit.bad.selected {
   outline: 2px dashed #ce3a28;
 }
 #center:has(.templateTag) .hit {
@@ -1032,6 +1034,7 @@ dialog::backdrop {
   color: var(--warn);
   background: var(--warning);
 }
+#art.dots ~ #hits .hit,
 #sheet.editing .hit {
   outline: none;
 }

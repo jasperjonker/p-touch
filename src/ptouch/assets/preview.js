@@ -62,9 +62,10 @@ function paintBoxes() {
   const hits = $("hits");
   hits.replaceChildren();
   if (!result?.boxes) return;
+  const selected = members();
   result.boxes.forEach((b, n) => {
     const el = document.createElement("div");
-    el.className = "hit" + (chosen === n ? " selected" : "") + (b.outside ? " bad" : "");
+    el.className = b.outside ? "hit bad" : "hit";
     el.style.cssText =
       "left:" +
       (100 * b.x) / result.w +
@@ -75,7 +76,7 @@ function paintBoxes() {
       "%;height:" +
       (100 * b.h) / result.h +
       "%";
-    el.classList.toggle("selected", members().includes(n));
+    el.classList.toggle("selected", selected.includes(n));
     el.classList.toggle("locked", !!doc.items[n]?.locked);
     el.classList.toggle("text", doc.items[n]?.kind === "text");
     el.onpointerdown = (e) => startDrag(e, n, b);

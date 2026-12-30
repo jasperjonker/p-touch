@@ -13,6 +13,7 @@ from check_window import READY, WindowCheck, wait_for
 from PySide6.QtCore import QUrl
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QWidget
 
 
 def cable_trial(check, kit, source):
@@ -52,16 +53,28 @@ def cable_trial(check, kit, source):
 
 
 def scorecard(check, kit):
-    view = QWebEngineView()
+    # A window manager may constrain a top-level web view to the runner's
+    # work area. Size a child directly to exercise every requested viewport.
+    host = QWidget()
+    view = QWebEngineView(host)
     for flag in ("LocalContentCanAccessRemoteUrls", "LocalContentCanAccessFileUrls"):
         view.settings().setAttribute(getattr(QWebEngineSettings.WebAttribute, flag), False)
     check.view = view
+    host.show()
     view.show()
     view.load(QUrl.fromLocalFile(str(kit / "index.html")))
     check.until("typeof record==='function' && $('timings').children.length===3")
     for width in (375, 820, 1200):
-        view.resize(width, 860)
-        check.until(f"innerWidth==={width} && document.documentElement.scrollWidth<=innerWidth")
+        host.resize(width, 860)
+        view.setFixedSize(width, 860)
+        try:
+            check.until(f"innerWidth==={width} && document.documentElement.scrollWidth<=innerWidth")
+        except TimeoutError as error:
+            details = check.js("""JSON.stringify({innerWidth, scrollWidth: document.documentElement.scrollWidth,
+                devicePixelRatio, screenWidth: screen.width})""")
+            raise AssertionError(
+                f"Expected {width}px without overflow, got {view.size()} {details}"
+            ) from error
         check.snapshot(f"trials-{width}")
     check.check("$('physical').hidden && !$('newResult').textContent.includes('%')")
     check.js("""get("matched").checked=true;
@@ -119,6 +132,7 @@ def scorecard(check, kit):
         try {restore(bad)} catch {return val('scan')==='SN-042'}return false})()""")
     view.page().profile().downloadRequested.disconnect(accept)
     view.close()
+    host.close()
     print("Rehearsal, comparisons, waste, fit, scan, failed trial and saved results passed.")
 
 

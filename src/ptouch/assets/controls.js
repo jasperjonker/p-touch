@@ -263,12 +263,24 @@ function codeControls(item) {
     check(item, "smallest", "Smallest print size")
   );
 }
+function showInspector(heading, body, kind) {
+  $("right").innerHTML =
+    '<div class="row title">' +
+    (kind ? icon(kind) : "") +
+    "<h2>" +
+    heading +
+    '</h2><div class="spacer"></div><button id="closeFormat" aria-label="Close format panel">×</button></div>' +
+    body;
+  $("closeFormat").onclick = () => togglePanel("format", false);
+}
 function inspector() {
   const i = active(),
     root = $("right");
   if (!i) {
-    root.innerHTML =
-      '<h2>Label</h2><p class="muted">Select an object on the label or insert a new one.</p>';
+    showInspector(
+      "Label",
+      '<p class="muted">Select an object on the label or insert a new one.</p>',
+    );
     return;
   }
   const t = doc.template;
@@ -287,13 +299,7 @@ function inspector() {
         : i.kind === "text"
           ? "Label text"
           : "Code content");
-  let view =
-    '<div class="row title">' +
-    icon(i.kind) +
-    "<h2>" +
-    heading +
-    '</h2><div class="spacer"></div><button id="closeFormat" aria-label="Close format panel">×</button></div>';
-  if (isCode) view += codeFormat(i);
+  let view = isCode ? codeFormat(i) : "";
   if (i.kind === "text" || isCode) {
     view += field(
       label,
@@ -365,9 +371,8 @@ function inspector() {
     );
   }
   if (!isCode) view += printedSize;
-  root.innerHTML = view;
+  showInspector(heading, view, i.kind);
   bind(root, i);
-  if ($("closeFormat")) $("closeFormat").onclick = () => togglePanel("format", false);
   if ($("changeField")) $("changeField").onclick = () => openBatch();
   if (i.locked)
     for (const el of root.querySelectorAll(

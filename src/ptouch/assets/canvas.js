@@ -114,6 +114,16 @@ function layerSelection(index, extend = false) {
   } else selection.clear();
   select(index);
 }
+// Quick actions can still use a lone label after clicking off the text.
+function activeOrOnly() {
+  return active() ?? (doc.items.length === 1 ? doc.items[0] : undefined);
+}
+function clearSelection() {
+  if (!active()) return;
+  stopTyping();
+  selection.clear();
+  select(-1);
+}
 function startDrag(event, index, b) {
   if (event.button !== 0) return;
   event.preventDefault();
@@ -217,7 +227,10 @@ function setupCanvas() {
     $(id).insertAdjacentHTML("afterbegin", icon(glyph));
   for (const name of ["format", "insert"]) {
     togglePanel(name, false);
-    $(name).onclick = () => togglePanel(name);
+    $(name).onclick = () => {
+      if (name === "format" && $("right").hidden && !active() && doc.items.length === 1) select(0);
+      togglePanel(name);
+    };
   }
   $("closeInsert").onclick = () => togglePanel("insert", false);
   $("groupObjects").onclick = groupSelection;
@@ -247,8 +260,8 @@ function setupCanvas() {
     $("layoutSettings").setAttribute("aria-expanded", !$("settings").hidden);
   };
   $("idCode").onclick = () => {
-    const previous =
-      active()?.kind === "text" && !active().field && !active().numbering ? active().value : "";
+    const item = activeOrOnly();
+    const previous = item?.kind === "text" && !item.field && !item.numbering ? item.value : "";
     preset("equipment");
     if (previous && previous !== simple.items[0].value) doc.items[1].value = previous;
     doc.length = 50;
@@ -279,8 +292,8 @@ function setupCanvas() {
     }
   };
   $("inlineEdit").onblur = stopTyping;
-  $("hits").onclick = (e) => {
-    if (e.target === $("hits") && doc.items.length === 1) beginTyping(0, true);
+  $("viewport").onpointerdown = (e) => {
+    if (e.button === 0 && !e.target.closest(".hit, #inlineEdit")) clearSelection();
   };
   window.onpointermove = dragObjects;
   window.onpointerup = () => endDrag();
@@ -296,10 +309,16 @@ function setupCanvas() {
       ["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(e.target.tagName)
     )
       return;
-    if (e.key.length === 1 && (active()?.kind === "text" || !doc.items.length) && !e.isComposing) {
+    if (e.key === "Escape") return clearSelection();
+    if (
+      e.key.length === 1 &&
+      (activeOrOnly()?.kind === "text" || !doc.items.length) &&
+      !e.isComposing
+    ) {
       if (e.key === " " && e.target.tagName === "BUTTON") return;
       e.preventDefault();
-      if (!active()) add({ ...copy(simple.items[0]), value: e.key });
+      if (!doc.items.length) add({ ...copy(simple.items[0]), value: e.key });
+      else if (!active()) select(0);
       beginTyping(chosen, true, e.key);
     }
   });
