@@ -147,8 +147,8 @@ class WindowCheck:
         with Image.open(path) as result:
             assert result.mode == "1"
             assert result.size == (int(self.js("result.w")), int(self.js("result.h")))
-            if name == "sample":
-                expected = render("BBX-1", 9)
+            if name in ("sample", "plain"):
+                expected = render("P-Touch", 9)
                 assert result.size == expected.size and result.tobytes() == expected.tobytes()
 
     def editor(self):

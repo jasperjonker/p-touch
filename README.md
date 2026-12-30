@@ -42,15 +42,15 @@ Prefer pip or want to run from the checkout? See [Installation](docs/installatio
 
 ## 3. Preview a label
 
-Choose **Templates → Simple text**, select **9 mm** under **Tape width** and type `BBX-1`. **Fit text to tape** adjusts the type size. Choose **Export PNG** to save a monochrome preview.
+Choose **Templates → Simple text** to start with `P-Touch`. Set **Tape width** to **9 mm** and keep the sample text or type your own. **Fit text to tape** adjusts the type size. Choose **Export PNG** to save a monochrome preview.
 
 You can also make the same preview from a terminal. Supplying the tape width keeps this command offline.
 
 ```sh
-ptouch "BBX-1" --width 9 --preview label.png
+ptouch "P-Touch" --width 9 --preview label.png
 ```
 
-![P-touch editor showing BBX-1 fitted to 9 mm tape while offline](docs/editor.png)
+![P-touch editor showing P-Touch fitted to 9 mm tape while offline](docs/editor.png)
 
 ## Where to go next
 
