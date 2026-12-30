@@ -13,7 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check(folder: Path, editor: bool) -> None:
     env = os.environ.copy()
-    for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PTOUCH_SERIAL", "PTOUCH_QUEUE"):
+    for key in (
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "VIRTUAL_ENV",
+        "PTOUCH_SERIAL",
+        "PTOUCH_QUEUE",
+        "PTOUCH_HOST",
+    ):
         env.pop(key, None)
     env["XDG_CONFIG_HOME"] = str(folder / "config")
     env["XDG_DATA_HOME"] = str(folder / "data")

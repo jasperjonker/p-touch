@@ -108,7 +108,7 @@ def prepare_job(entries, width, high_res=False):
 
 
 def submit_confirmed(job, expected, read_status, send):
-    """Recheck the actual device after confirmation and before handing bytes to CUPS."""
+    """Recheck the actual device after confirmation and before handing off any bytes."""
     live = read_status()
     if live != expected or live["error"] or live["width"] != job.width:
         raise ValueError("Printer status changed. Refresh and review the preview before printing.")

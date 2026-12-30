@@ -40,7 +40,13 @@
         </div>
         <div id="cassette" role="status">Checking printer…</div>
       </div>
-      <button id="refresh">Refresh</button>
+      <div class="row">
+        <button id="connectionButton" title="Choose USB or Wi-Fi" aria-haspopup="dialog" disabled>
+          <span id="connectionLabel">USB</span>
+          <span id="connectionHost" hidden></span>
+        </button>
+        <button id="refresh">Refresh</button>
+      </div>
       <div class="row printTools">
         <label class="copies">
           <span id="copiesTitle">Copies</span>
@@ -107,6 +113,46 @@
       </section>
       <aside id="right" aria-label="Object properties"></aside>
     </main>
+    <dialog id="connectionDialog" aria-labelledby="connectionTitle">
+      <form id="connectionForm">
+        <h2 id="connectionTitle">Printer connection</h2>
+        <label class="field">
+          <span>Connect via</span>
+          <select id="connectionType">
+            <option value="usb">USB</option>
+            <option value="wifi">Wi-Fi</option>
+          </select>
+        </label>
+        <div id="wifiSettings" hidden>
+          <label class="field">
+            <span>Printer IP address or hostname</span>
+            <input
+              id="printerHost"
+              placeholder="192.168.1.50"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="wifiHint"
+              required
+              disabled
+            />
+          </label>
+          <p id="wifiHint" class="muted">
+            Use the address from your router’s device list. For Wireless Direct, join the printer’s
+            Wi-Fi network first and use its DHCP server address.
+          </p>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="rememberConnection" />
+          Remember this connection on this computer
+        </label>
+        <div id="connectionError" role="alert"></div>
+        <div class="row dialogActions">
+          <div class="spacer"></div>
+          <button type="button" id="cancelConnection">Cancel</button>
+          <button id="applyConnection" class="primary">Connect</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="templatesDialog" aria-labelledby="templateTitle">
       <div class="row">
         <h2 id="templateTitle">Start from a template</h2>
@@ -134,7 +180,7 @@
         <p id="uncertainMessage"></p>
         <label class="check">
           <input type="checkbox" id="acknowledge" />
-          I checked the system print queue before retrying.
+          I checked whether these labels already printed.
         </label>
       </div>
       <div class="row dialogActions">

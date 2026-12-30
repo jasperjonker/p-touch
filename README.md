@@ -1,6 +1,6 @@
 # P-touch Labels
 
-Design and print labels on Linux with a USB-connected **Brother PT-P950NW**. Create a cable wrap, number a batch or combine different designs in one print job. You can edit and export a label before connecting a printer.
+Design and print labels on Linux with a **Brother PT-P950NW** over USB or Wi-Fi. Create a cable wrap, number a batch or combine different designs in one print job. You can edit and export a label before connecting a printer.
 
 ## 1. Install the Linux prerequisites
 
@@ -52,10 +52,20 @@ ptouch "P-Touch" --width 9 --preview label.png
 
 ![P-touch editor showing P-Touch fitted to 9 mm tape while offline](docs/editor.png)
 
+## 4. Connect a printer
+
+USB is the default. Follow the [USB and CUPS setup](docs/printing.md#set-up-cups) or choose **USB** next to **Refresh** and switch to **Wi-Fi**. Enter the printer’s IPv4 address or hostname and choose **Connect**.
+
+To [check Wi-Fi](docs/printing.md#connect-over-wi-fi) without printing, replace the example address with your printer’s address.
+
+```sh
+ptouch --host 192.168.1.50 --status
+```
+
 ## Where to go next
 
 - [Edit designs and use templates](docs/usage.md) for cable labels, QR codes, numbered runs and shortcuts.
-- [Set up the printer](docs/printing.md) for USB access, CUPS, print quality and the session queue.
+- [Print labels](docs/printing.md) with the right tape, print quality and queue settings.
 - [Troubleshoot a problem](docs/troubleshooting.md) with installation, tape, cutting or a submitted job.
 - [Contribute](CONTRIBUTING.md) to run the checks or change the editor.
 

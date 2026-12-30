@@ -3,6 +3,7 @@ function setup() {
   setupSequence();
   setupTemplates();
   setupQueue();
+  setupConnection();
   $("mark").innerHTML = icon("tag");
   for (const key of ["library", "print", "save", "refresh", "undo", "redo", "queue", "export"])
     $(key).insertAdjacentHTML("afterbegin", icon(key));
@@ -109,8 +110,52 @@ function setup() {
   });
 }
 
+function showConnection(host) {
+  $("connectionLabel").textContent = host ? "Wi-Fi" : "USB";
+  $("connectionHost").textContent = host;
+  $("connectionHost").hidden = !host;
+}
+function setupConnection() {
+  const dialog = $("connectionDialog");
+  const type = $("connectionType");
+  const input = $("printerHost");
+  const error = $("connectionError");
+  const button = $("connectionButton");
+  button.insertAdjacentHTML("beforeend", icon("down"));
+  function showFields() {
+    $("wifiSettings").hidden = input.disabled = type.value !== "wifi";
+    error.textContent = "";
+  }
+  button.onclick = () => {
+    input.value = $("connectionHost").textContent;
+    type.value = input.value ? "wifi" : "usb";
+    $("rememberConnection").checked = false;
+    showFields();
+    dialog.showModal();
+  };
+  type.onchange = showFields;
+  input.oninput = () => (error.textContent = "");
+  $("cancelConnection").onclick = () => dialog.close();
+  dialog.oncancel = (event) => {
+    if (busy) event.preventDefault();
+  };
+  $("connectionForm").onsubmit = (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const host = type.value === "wifi" ? input.value.trim() : "";
+    if (type.value === "wifi" && !host) {
+      error.textContent = "Enter the printer’s IP address or hostname.";
+      input.focus();
+      return;
+    }
+    setBusy(true);
+    post("connect", { host, remember: $("rememberConnection").checked });
+  };
+}
+
 function startEditor(data) {
   const o = data.options;
+  showConnection(o.host || "");
   rooms = data.tape.rooms;
   D = data.tape.dpm;
   widths = Object.keys(rooms).map(Number);
@@ -132,6 +177,9 @@ function startEditor(data) {
 }
 function setBusy(value) {
   busy = value;
+  $("connectionButton").disabled = busy;
+  $("applyConnection").disabled = busy;
+  $("cancelConnection").disabled = busy;
   $("refresh").disabled = busy;
   $("quality").disabled = busy;
   canPrint();
@@ -150,6 +198,16 @@ function receive(event, data) {
       break;
     case "busy":
       setBusy(data);
+      break;
+    case "connection":
+      showConnection(data);
+      $("connectionDialog").close();
+      $("acknowledge").checked = false;
+      deviceInfo(null, "Checking printer…");
+      break;
+    case "connectionError":
+      $("connectionError").textContent = data;
+      setBusy(false);
       break;
     case "device":
       deviceInfo(data);

@@ -1,7 +1,7 @@
 """Exercise the packaged GTK editor with a temporary library and simulated I/O.
 
 Run on a virtual display. Set PTOUCH_SCREENSHOTS to a directory to inspect the UI.
-No USB device, CUPS queue, personal designs or file chooser are used.
+No USB device, network printer, CUPS queue, personal designs or file chooser are used.
 """
 
 import json
@@ -9,11 +9,12 @@ import os
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from gi.repository import Gio
 from PIL import Image
 
+from ptouch import network
 from ptouch.cli import render
 from ptouch.printer import SubmissionUncertain
 from ptouch.studio import GLib, Gtk, Studio, WebKit
@@ -177,6 +178,58 @@ class WindowCheck:
         self.check("$('qualityInfo').textContent.includes('Standard')")
         self.edit("$('quality').click()")
 
+    def connection(self):
+        print("Switching printers, rechecking the Wi-Fi address and restoring USB", flush=True)
+        preference = self.directory / "printer-host.txt"
+        address = "192.0.2.5"
+        device = dict(PRINTER, address=address)
+        with (
+            patch.object(network, "HOST_FILE", preference),
+            patch.object(network, "status", return_value=device) as read,
+            patch.object(network, "spool", return_value="Sent over Wi-Fi.") as send,
+        ):
+            self.js("""$('connectionButton').click(); $('connectionType').value='wifi';
+                $('connectionType').dispatchEvent(new Event('change'));
+                $('printerHost').value='http://bad'; $('applyConnection').click()""")
+            self.until("$('connectionDialog').open && $('connectionError').textContent && !busy")
+            read.assert_not_called()
+            self.js("""$('printerHost').value='printer.local';
+                $('printerHost').dispatchEvent(new Event('input')); $('rememberConnection').click()""")
+            self.check("!$('connectionError').textContent")
+            self.snapshot("connection")
+            read.side_effect = ValueError("Offline")
+            self.js("$('applyConnection').click()")
+            self.until("!busy && !device && $('cassette').textContent.includes('not saved')")
+            assert not preference.exists()
+            read.side_effect = None
+            self.js("$('connectionButton').click(); $('rememberConnection').click()")
+            self.js("$('applyConnection').click()")
+            self.until("device?.address==='192.0.2.5' && " + READY)
+            self.check("$('connectionHost').textContent==='printer.local' && !$('print').disabled")
+            assert preference.read_text().strip() == "printer.local"
+            self.snapshot("wifi")
+            self.js("$('print').click()")
+            read.return_value = dict(device, address="192.0.2.6")
+            _, details = self.answer("Print", True)
+            assert address in details
+            self.check("!device && $('print').disabled")
+            send.assert_not_called()
+            read.return_value = device
+            self.js("$('refresh').click()")
+            self.until("device?.address==='192.0.2.5' && " + READY)
+            self.js("$('print').click()")
+            self.answer("Print", True)
+            send.assert_called_once()
+            assert send.call_args.args == (address,) and send.call_args.kwargs["stdin"].closed
+            self.check("$('toast').textContent==='Sent over Wi-Fi.'")
+            self.submit.assert_not_called()
+            self.js("""$('connectionButton').click(); $('connectionType').value='usb';
+                $('connectionType').dispatchEvent(new Event('change'));
+                $('rememberConnection').click(); $('applyConnection').click()""")
+            self.until("device && !device.address && " + READY)
+            self.check("$('connectionLabel').textContent==='USB' && pendingQueueCount()===1")
+            assert not preference.exists()
+
     def templates(self):
         print("Templates, manual wrap length, save and reopen", flush=True)
         self.js("$('templates').click()")
@@ -312,6 +365,7 @@ if __name__ == "__main__":
     with TemporaryDirectory(prefix="ptouch-window-") as tmp:
         check = WindowCheck(Path(tmp))
         check.editor()
+        check.connection()
         check.templates()
         check.queue()
         check.closing()

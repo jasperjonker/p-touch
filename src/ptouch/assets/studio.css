@@ -260,9 +260,24 @@ header,
 #devicebar {
   background: var(--surface);
   padding-block: 9px;
+  flex-wrap: wrap;
 }
 .connection {
-  min-width: 0;
+  flex-basis: 250px;
+  min-width: 180px;
+}
+#connectionHost {
+  max-width: min(14ch, 24vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#connectionForm .field,
+#connectionForm .check {
+  margin-top: 14px;
+}
+#connectionError {
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 #dot {
   width: 9px;
@@ -795,14 +810,12 @@ dialog::backdrop {
   #stage {
     padding-inline: 30px;
   }
-  #devicebar,
   header,
   .fileTools {
     flex-wrap: wrap;
   }
   #devicebar .connection {
     flex: 1;
-    min-width: 180px;
   }
   header .fileTools svg,
   #addQueue svg {

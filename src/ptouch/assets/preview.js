@@ -213,7 +213,7 @@ function preview(data) {
 }
 function deviceInfo(data, reason = "") {
   device = data;
-  offlineReason = reason || "Connect the printer by USB and choose Refresh.";
+  offlineReason = reason || "Check the printer connection and choose Refresh.";
   qualityStatus();
   $("dot").className = data && !data.error ? "on" : "";
   $("power").textContent = data?.power || "";

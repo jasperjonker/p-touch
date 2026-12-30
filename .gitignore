@@ -3,6 +3,7 @@ __pycache__/
 vendor/
 .venv/
 printer-serial.txt
+printer-host.txt
 71-brother-pt-p950nw.rules
 local.ptouch.Labels.desktop
 dist/
