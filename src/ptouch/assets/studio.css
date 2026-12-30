@@ -272,8 +272,48 @@ header,
   text-overflow: ellipsis;
 }
 #connectionForm .field,
-#connectionForm .check {
+#connectionForm .check,
+#searchHeader {
   margin-top: 14px;
+}
+#wifiHint,
+#searchStatus {
+  margin-top: 5px;
+}
+#printerResults {
+  max-height: 18vh;
+  overflow-y: auto;
+}
+#printerResults button {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 6px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#printerResults button:focus-visible {
+  outline-offset: -3px;
+}
+#printerResults small {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+#nearbyPrinters {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+#nearbyNames {
+  list-style: none;
+  max-height: 10vh;
+  overflow-y: auto;
+  margin-block: 4px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 #connectionError {
   color: var(--danger);

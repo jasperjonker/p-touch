@@ -54,7 +54,7 @@ ptouch "P-Touch" --width 9 --preview label.png
 
 ## 4. Connect a printer
 
-USB is the default. Follow the [USB and CUPS setup](docs/printing.md#set-up-cups) or choose **USB** next to **Refresh** and switch to **Wi-Fi**. Enter the printer’s IPv4 address or hostname and choose **Connect**.
+USB is the default. Follow the [USB and CUPS setup](docs/printing.md#set-up-cups) or click **USB** next to **Refresh** and choose **Wi-Fi**. The editor searches automatically. Select your printer or enter its IPv4 address or hostname, then choose **Connect**.
 
 To [check Wi-Fi](docs/printing.md#connect-over-wi-fi) without printing, replace the example address with your printer’s address.
 

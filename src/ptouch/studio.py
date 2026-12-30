@@ -8,7 +8,7 @@ from threading import Thread
 import gi
 from PIL import Image, ImageOps
 
-from . import network
+from . import discovery, network
 from .design import png
 from .jobs import prepare_job, submit_confirmed
 from .library import Library
@@ -35,6 +35,10 @@ class Studio:
         self.busy = False
         self.closing = False
         self.host = options.get("host", "")
+        self.wifi_panel = next(
+            (item for item in Gio.AppInfo.get_all() if item.get_id() == "gnome-wifi-panel.desktop"),
+            None,
+        )
         self.usb_status = read_status
         self.usb_submit = submit
         self.device = None
@@ -150,6 +154,17 @@ class Studio:
                 GLib.idle_add(success, value)
 
         Thread(target=run, daemon=True).start()
+
+    def find_printers(self, request_id, rescan):
+        def show(results):
+            self.send(
+                "printers", {"id": request_id, "canOpenWifi": bool(self.wifi_panel), **results}
+            )
+
+        def failed(_error):
+            show({"message": "Search failed. Try again or enter an address."})
+
+        self.background(partial(discovery.discover, rescan=rescan), show, failed)
 
     def connect_printer(self, host, remember):
         if self.busy or self.closing:
@@ -283,6 +298,10 @@ class Studio:
                 self.refresh()
             elif op == "refresh":
                 self.refresh()
+            elif op == "discover":
+                self.find_printers(req["id"], req["rescan"])
+            elif op == "openWifi" and self.wifi_panel:
+                self.wifi_panel.launch([], self.window.get_display().get_app_launch_context())
             elif op == "connect":
                 self.connect_printer(req["host"], req["remember"])
             elif op == "store":
@@ -302,7 +321,7 @@ class Studio:
         except (ValueError, OSError, KeyError, IndexError, TypeError, GLib.Error) as exc:
             if op in ("print", "printQueue"):
                 self.set_busy(False)
-            if op == "connect":
+            if op in ("connect", "openWifi"):
                 self.send("connectionError", str(exc))
             elif op == "render":
                 self.send("preview", {"id": req["id"], "error": str(exc)})

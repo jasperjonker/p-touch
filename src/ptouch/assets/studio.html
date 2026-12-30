@@ -124,11 +124,30 @@
           </select>
         </label>
         <div id="wifiSettings" hidden>
+          <div class="row" id="searchHeader">
+            <h3>On this network</h3>
+            <div class="spacer"></div>
+            <button type="button" id="findPrinters">Search again</button>
+          </div>
+          <div id="searchStatus" class="muted" role="status"></div>
+          <div id="printerResults"></div>
+          <div id="nearbyPrinters" hidden>
+            <div class="row">
+              <h3>Wireless Direct nearby</h3>
+              <div class="spacer"></div>
+              <button type="button" id="openWifi" hidden>Open Wi-Fi settings</button>
+            </div>
+            <ul id="nearbyNames"></ul>
+            <span class="muted">
+              Join the printer’s network in your computer’s Wi-Fi settings, then choose Search
+              again.
+            </span>
+          </div>
           <label class="field">
             <span>Printer IP address or hostname</span>
             <input
               id="printerHost"
-              placeholder="192.168.1.50"
+              placeholder="For example, printer.local"
               autocomplete="off"
               spellcheck="false"
               aria-describedby="wifiHint"
@@ -136,10 +155,7 @@
               disabled
             />
           </label>
-          <p id="wifiHint" class="muted">
-            Use the address from your router’s device list. For Wireless Direct, join the printer’s
-            Wi-Fi network first and use its DHCP server address.
-          </p>
+          <div id="wifiHint" class="muted">You can also enter the address manually.</div>
         </div>
         <label class="check">
           <input type="checkbox" id="rememberConnection" />

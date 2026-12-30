@@ -59,7 +59,7 @@ Use the [Actions tab](https://github.com/jasperjonker/p-touch/actions/workflows/
 | --- | --- |
 | Commands and launchers | `cli.py` and `__main__.py` |
 | Layout and rendering | `design.py`, `artwork.py`, `fonts.py`, `templates.py` and `numbering.py` |
-| Tape geometry, job preparation and printing | `media.py`, `jobs.py`, `raster.py`, `printer.py` and `network.py` |
+| Tape geometry, discovery and printing | `media.py`, `jobs.py`, `raster.py`, `printer.py`, `discovery.py` and `network.py` |
 | Desktop window, preview and storage | `studio.py`, `preview.py` and `library.py` |
 | Editor interface | `assets/studio.html`, `assets/studio.css` and the scripts in `assets/` |
 

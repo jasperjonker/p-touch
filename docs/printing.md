@@ -4,10 +4,14 @@ You can [edit and export](usage.md) offline. For printing, choose Wi-Fi below or
 
 ## Connect over Wi-Fi
 
-1. Connect the printer and computer to the same trusted network. Find the printer’s IPv4 address or hostname in your router’s device list. For **Wireless Direct** without a router, join the printer’s own `DIRECT-…_PT-P950NW` network in your computer’s Wi-Fi settings. Use the DHCP server address for that connection. On Linux with NetworkManager, look for `dhcp_server_identifier` under the Wi-Fi interface in `nmcli device show`. See [Brother’s connection guide](https://support.brother.com/g/b/faqend.aspx?c=nz&faqid=faqp00100017_001&lang=en&prod=p950nweas).
-2. In the editor, click the **USB** or **Wi-Fi** button next to **Refresh**. Choose **Wi-Fi** and enter the address. Select **Remember this connection on this computer** to make it the default for both the editor and command line.
-3. Choose **Connect**. P-touch saves a Wi-Fi address only after the printer replies. If the connection fails, correct the address or network, then choose **Connect** again with **Remember** selected. To clear the saved address, select **USB** and remember that choice.
-4. Check that the displayed cassette matches the loaded tape before [printing a design](#print-one-design).
+Click the **USB** or **Wi-Fi** button next to **Refresh** and choose **Wi-Fi**. The editor searches automatically without switching networks.
+
+- **On your usual network**, connect the printer to your router by [Wi-Fi](https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faqp00100045_002&lang=en&prod=p950nweus) or Ethernet. Leave your computer on the same network.
+- **With Wireless Direct**, look for your printer’s `DIRECT-…_PT-P950NW` network under **Wireless Direct nearby**. Join it in your computer’s Wi-Fi settings, then choose **Search again** in the editor. On GNOME, **Open Wi-Fi settings** takes you to that panel. Stay connected until printing finishes, then rejoin your usual network.
+
+Select a printer under **On this network** to fill in its address, or [enter it manually](troubleshooting.md#wi-fi-connection). Select **Remember this connection on this computer** to make it the default for the editor and command line. Choose **Connect** and check that the displayed cassette matches the loaded tape before [printing a design](#print-one-design).
+
+P-touch saves the address only after the printer replies. To clear it, select **USB** and remember that choice.
 
 From a terminal, replace the example address with your printer’s address. The first command reads status without printing. The second opens the editor.
 

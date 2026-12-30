@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from gi.repository import Gio
 from PIL import Image
 
-from ptouch import network
+from ptouch import discovery, network
 from ptouch.cli import render
 from ptouch.printer import SubmissionUncertain
 from ptouch.studio import GLib, Gtk, Studio, WebKit
@@ -183,14 +183,40 @@ class WindowCheck:
         preference = self.directory / "printer-host.txt"
         address = "192.0.2.5"
         device = dict(PRINTER, address=address)
+        nearby = "DIRECT-12345_PT-P950NW"
+        found = {"name": "Brother PT-P950NW", "host": address}
         with (
+            patch.object(self.ui, "wifi_panel") as panel,
+            patch.object(
+                discovery, "discover", return_value={"printers": [], "nearby": [nearby]}
+            ) as search,
             patch.object(network, "HOST_FILE", preference),
             patch.object(network, "status", return_value=device) as read,
             patch.object(network, "spool", return_value="Sent over Wi-Fi.") as send,
         ):
             self.js("""$('connectionButton').click(); $('connectionType').value='wifi';
-                $('connectionType').dispatchEvent(new Event('change'));
-                $('printerHost').value='http://bad'; $('applyConnection').click()""")
+                $('connectionType').dispatchEvent(new Event('change'))""")
+            self.until("!$('findPrinters').disabled && !$('nearbyPrinters').hidden")
+            self.check(
+                f"$('nearbyNames').textContent==='{nearby}' && !$('printerResults').children.length"
+            )
+            self.snapshot("nearby")
+            search.assert_called_once_with(rescan=False)
+            self.check("!$('openWifi').hidden")
+            self.js("$('openWifi').click()")
+            wait_for(lambda: panel.launch.called, "Opening the simulated Wi-Fi panel")
+            search.return_value = {"printers": [found], "nearby": []}
+            self.js("$('printerHost').value='manual.local'; $('findPrinters').click()")
+            self.until("$('printerResults').children.length===1 && $('nearbyPrinters').hidden")
+            search.assert_called_with(rescan=True)
+            self.check("$('printerHost').value==='manual.local'")
+            self.js("$('printerResults').querySelector('button').click()")
+            self.check(f"""$('printerHost').value==='{address}' && document.activeElement===$('applyConnection')
+                && $('connectionDialog').open && $('connectionLabel').textContent==='USB'""")
+            self.snapshot("found")
+            read.assert_not_called()
+            send.assert_not_called()
+            self.js("$('printerHost').value='http://bad'; $('applyConnection').click()")
             self.until("$('connectionDialog').open && $('connectionError').textContent && !busy")
             read.assert_not_called()
             self.js("""$('printerHost').value='printer.local';
@@ -203,6 +229,8 @@ class WindowCheck:
             assert not preference.exists()
             read.side_effect = None
             self.js("$('connectionButton').click(); $('rememberConnection').click()")
+            self.until("!$('findPrinters').disabled && $('printerResults').children.length===1")
+            self.check("$('printerHost').value==='printer.local'")
             self.js("$('applyConnection').click()")
             self.until("device?.address==='192.0.2.5' && " + READY)
             self.check("$('connectionHost').textContent==='printer.local' && !$('print').disabled")

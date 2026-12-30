@@ -9,7 +9,12 @@
 
 ## Wi-Fi connection
 
-Run `ptouch --host 192.168.1.50 --status` with the printer’s current IPv4 address. This checks the connection without printing.
+**Printer missing from search results?** The editor uses `avahi-browse` to find advertised printers on your network and NetworkManager’s `nmcli` to find Wireless Direct networks. You can enter an address manually without either tool.
+
+- **On your usual network**, find the printer’s IPv4 address or hostname in your router’s device list.
+- **With Wireless Direct**, join the printer’s network first. Use the DHCP server address for that connection. With NetworkManager, look for `dhcp_server_identifier` under the Wi-Fi interface in `nmcli device show`.
+
+Run `ptouch --host 192.168.1.50 --status` with the printer’s current IPv4 address to check the connection without printing.
 
 - **No status reply.** Check that both devices are on the [same network](printing.md#connect-over-wi-fi). If using Wireless Direct, join the printer’s network first. Check that the printer allows SNMPv1 status reads on UDP port 161 and that the network allows communication between devices.
 - **Status works but sending fails.** Check that the printer accepts raw jobs on TCP port 9100. Wi-Fi jobs bypass the local CUPS queue.
