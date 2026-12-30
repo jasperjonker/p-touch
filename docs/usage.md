@@ -12,17 +12,19 @@ The editor also keeps one automatic draft. Existing designs keep their saved siz
 
 ## Choose a template
 
+For **QR + asset ID** and **Equipment ID**, set **Tape width** to **6 mm** or wider before choosing the template. On **3.5 mm** tape, **Barcode + caption** starts with the caption hidden.
+
 | Template | How to use it |
 | --- | --- |
 | Simple text | Replace `P-Touch` with your own text. Add a line break for multiline text. |
-| Two lines | Put an identifier above a description. |
-| QR + asset ID | Edit the text to update the QR code. |
-| Barcode + caption | Set the barcode type and value. Adjust the caption or turn it off. |
-| Cable wrap | Enter the outside diameter and overlap. The ID runs along the cable. |
-| Cable flag | Set the cable diameter and flag side length. Both faces show the same ID. |
+| Two lines | Put a bin ID (`BIN-03`) on the first line and the contents (`9 mm tape`) on the second. |
+| QR + asset ID | Replace `PRN-001` with your asset ID. The QR code updates with the text. |
+| Barcode + caption | Replace `TAPE-009` with your item code. Choose a barcode type and adjust or hide the caption. |
+| Cable wrap | Replace `USB` with a short ID. Enter the outside diameter and overlap. The ID runs along the cable. |
+| Cable flag | Set the cable diameter and flag side length. Both faces show the same ID, such as `LAN-01`. |
 | Patch panel | Enter the first port ID, number of ports and spacing between port centers. `P-01` starts a strip with `P-01`, `P-02` and so on. |
-| Equipment ID | Edit the device name and serial number. The QR code follows the serial. Clear **Use serial number** to encode a different value. |
-| Component storage | Replace the example value, package and tolerance with the part details. |
+| Equipment ID | Replace `PT-P950NW` and `SN-0042` with your device name and serial number. The QR code follows the serial. Clear **Use serial number** to encode a different value. |
+| Component storage | Enter the part value, package and tolerance, such as `10 kΩ · 0603 · ±1%`. |
 | Power supply | Enter a voltage and current rating, such as `24 V DC · 2 A`. |
 
 Cable wraps, flags and patch panels use a fixed layout. Edit their fields to adjust spacing and dimensions. Start another design to insert additional objects.
@@ -54,10 +56,10 @@ Open **Margins and border** to change the space at the ends, the gap between obj
 
 ## Number a batch
 
-1. Enter `BBX-001`. Select `001` and choose **Auto numbering**. If the text contains only one number, the editor can find it for you.
+1. Choose **Templates → QR + asset ID**. In `PRN-001`, select `001` and choose **Auto numbering**. If the text contains only one number, the editor can find it for you.
 2. Set **Start** to `001`, **End** to `010` and **Step** to `1`. Choose **Apply**. The start value preserves leading zeros. A lower end counts down. The end appears only if the step reaches it.
 3. Use the arrows above the preview to inspect individual labels. **Auto** length uses the longest label throughout the batch. **Export PNG** saves only the displayed label.
-4. Set **Copies each**. Two copies produce `BBX-001` twice, then `BBX-002` twice, and so on. **Print** prepares the whole batch. **Add to queue** includes it in a [mixed print job](printing.md#print-several-designs-together).
+4. Set **Copies each**. Two copies produce `PRN-001` twice, then `PRN-002` twice, and so on. Each QR code matches its printed ID. **Print** prepares the whole batch. **Add to queue** includes it in a [mixed print job](printing.md#print-several-designs-together).
 
 A single text object, QR code or barcode drives each range. Link a code to the numbered text to keep them in sync. Click the range above the preview to change or remove it. Removing numbering restores the starting text. Saving the design keeps its numbering.
 
