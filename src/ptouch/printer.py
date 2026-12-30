@@ -190,14 +190,14 @@ def _read_device():
     raise ValueError("No USB reply. Check the cable and refresh.")
 
 
-def detect():
-    result = status()
+def detect(read_status=None):
+    result = (read_status or status)()
     if result["error"]:
         raise ValueError(result["error"])
     return result["width"]
 
 
-def submit(image, width, copies=1, check_width=True, *, high_res=False):
+def submit(image, width, copies=1, check_width=True, *, high_res=False, send=None):
     """Send copies as pages of one job, with one initialization and final feed."""
     if type(copies) is not int or not 1 <= copies <= 20:
         raise ValueError("Choose 1–20 copies.")
@@ -205,11 +205,11 @@ def submit(image, width, copies=1, check_width=True, *, high_res=False):
         raster(image, width, check_width, first=n == 0, last=n == copies - 1, high_res=high_res)
         for n in range(copies)
     )
-    return spool(input=b"".join(pages))
+    return (send or spool)(input=b"".join(pages))
 
 
 class SubmissionUncertain(OSError):
-    """The job may have reached CUPS. Repeating it could print duplicate labels."""
+    """The job may have reached the printer. Repeating it could print duplicate labels."""
 
 
 def spool(**source):

@@ -1,7 +1,7 @@
 """Exercise the packaged GTK editor with a temporary library and simulated I/O.
 
 Run on a virtual display. Set PTOUCH_SCREENSHOTS to a directory to inspect the UI.
-No USB device, CUPS queue, personal designs or file chooser are used.
+No USB device, network printer, CUPS queue, personal designs or file chooser are used.
 """
 
 import json
@@ -9,11 +9,12 @@ import os
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from gi.repository import Gio
 from PIL import Image
 
+from ptouch import discovery, network
 from ptouch.cli import render
 from ptouch.printer import SubmissionUncertain
 from ptouch.studio import GLib, Gtk, Studio, WebKit
@@ -176,6 +177,86 @@ class WindowCheck:
         self.edit("$('quality').click()")
         self.check("$('qualityInfo').textContent.includes('Standard')")
         self.edit("$('quality').click()")
+
+    def connection(self):
+        print("Switching printers, rechecking the Wi-Fi address and restoring USB", flush=True)
+        preference = self.directory / "printer-host.txt"
+        address = "192.0.2.5"
+        device = dict(PRINTER, address=address)
+        nearby = "DIRECT-12345_PT-P950NW"
+        found = {"name": "Brother PT-P950NW", "host": address}
+        with (
+            patch.object(self.ui, "wifi_panel") as panel,
+            patch.object(
+                discovery, "discover", return_value={"printers": [], "nearby": [nearby]}
+            ) as search,
+            patch.object(network, "HOST_FILE", preference),
+            patch.object(network, "status", return_value=device) as read,
+            patch.object(network, "spool", return_value="Sent over Wi-Fi.") as send,
+        ):
+            self.js("""$('connectionButton').click(); $('connectionType').value='wifi';
+                $('connectionType').dispatchEvent(new Event('change'))""")
+            self.until("!$('findPrinters').disabled && !$('nearbyPrinters').hidden")
+            self.check(
+                f"$('nearbyNames').textContent==='{nearby}' && !$('printerResults').children.length"
+            )
+            self.snapshot("nearby")
+            search.assert_called_once_with(rescan=False)
+            self.check("!$('openWifi').hidden")
+            self.js("$('openWifi').click()")
+            wait_for(lambda: panel.launch.called, "Opening the simulated Wi-Fi panel")
+            search.return_value = {"printers": [found], "nearby": []}
+            self.js("$('printerHost').value='manual.local'; $('findPrinters').click()")
+            self.until("$('printerResults').children.length===1 && $('nearbyPrinters').hidden")
+            search.assert_called_with(rescan=True)
+            self.check("$('printerHost').value==='manual.local'")
+            self.js("$('printerResults').querySelector('button').click()")
+            self.check(f"""$('printerHost').value==='{address}' && document.activeElement===$('applyConnection')
+                && $('connectionDialog').open && $('connectionLabel').textContent==='USB'""")
+            self.snapshot("found")
+            read.assert_not_called()
+            send.assert_not_called()
+            self.js("$('printerHost').value='http://bad'; $('applyConnection').click()")
+            self.until("$('connectionDialog').open && $('connectionError').textContent && !busy")
+            read.assert_not_called()
+            self.js("""$('printerHost').value='printer.local';
+                $('printerHost').dispatchEvent(new Event('input')); $('rememberConnection').click()""")
+            self.check("!$('connectionError').textContent")
+            self.snapshot("connection")
+            read.side_effect = ValueError("Offline")
+            self.js("$('applyConnection').click()")
+            self.until("!busy && !device && $('cassette').textContent.includes('not saved')")
+            assert not preference.exists()
+            read.side_effect = None
+            self.js("$('connectionButton').click(); $('rememberConnection').click()")
+            self.until("!$('findPrinters').disabled && $('printerResults').children.length===1")
+            self.check("$('printerHost').value==='printer.local'")
+            self.js("$('applyConnection').click()")
+            self.until("device?.address==='192.0.2.5' && " + READY)
+            self.check("$('connectionHost').textContent==='printer.local' && !$('print').disabled")
+            assert preference.read_text().strip() == "printer.local"
+            self.snapshot("wifi")
+            self.js("$('print').click()")
+            read.return_value = dict(device, address="192.0.2.6")
+            _, details = self.answer("Print", True)
+            assert address in details
+            self.check("!device && $('print').disabled")
+            send.assert_not_called()
+            read.return_value = device
+            self.js("$('refresh').click()")
+            self.until("device?.address==='192.0.2.5' && " + READY)
+            self.js("$('print').click()")
+            self.answer("Print", True)
+            send.assert_called_once()
+            assert send.call_args.args == (address,) and send.call_args.kwargs["stdin"].closed
+            self.check("$('toast').textContent==='Sent over Wi-Fi.'")
+            self.submit.assert_not_called()
+            self.js("""$('connectionButton').click(); $('connectionType').value='usb';
+                $('connectionType').dispatchEvent(new Event('change'));
+                $('rememberConnection').click(); $('applyConnection').click()""")
+            self.until("device && !device.address && " + READY)
+            self.check("$('connectionLabel').textContent==='USB' && pendingQueueCount()===1")
+            assert not preference.exists()
 
     def codes(self):
         print("One code tool, formats, sizing, links and numbering", flush=True)
@@ -395,6 +476,7 @@ if __name__ == "__main__":
     with TemporaryDirectory(prefix="ptouch-window-") as tmp:
         check = WindowCheck(Path(tmp))
         check.editor()
+        check.connection()
         check.codes()
         check.templates()
         check.queue()

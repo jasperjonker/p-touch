@@ -1,12 +1,14 @@
 """GTK desktop window and the local WebKit message bridge."""
 
 import json
+from functools import partial
 from pathlib import Path
 from threading import Thread
 
 import gi
 from PIL import Image, ImageOps
 
+from . import discovery, network
 from .codes import symbol_sizes
 from .design import png
 from .jobs import prepare_job, submit_confirmed
@@ -19,7 +21,7 @@ from .templates import simple_document
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
-from gi.repository import GLib, Gtk, WebKit
+from gi.repository import Gio, GLib, Gtk, WebKit
 
 DATA = Path(GLib.get_user_data_dir()) / "ptouch-labels"
 
@@ -33,8 +35,13 @@ class Studio:
         self.options = options
         self.busy = False
         self.closing = False
-        self.read_status = read_status
-        self.submit = submit
+        self.host = options.get("host", "")
+        self.wifi_panel = next(
+            (item for item in Gio.AppInfo.get_all() if item.get_id() == "gnome-wifi-panel.desktop"),
+            None,
+        )
+        self.usb_status = read_status
+        self.usb_submit = submit
         self.device = None
         self.preview = Preview()
         self.library = Library(directory)
@@ -149,7 +156,35 @@ class Studio:
 
         Thread(target=run, daemon=True).start()
 
-    def refresh(self):
+    def find_printers(self, request_id, rescan):
+        def show(results):
+            self.send(
+                "printers", {"id": request_id, "canOpenWifi": bool(self.wifi_panel), **results}
+            )
+
+        def failed(_error):
+            show({"message": "Search failed. Try again or enter an address."})
+
+        self.background(partial(discovery.discover, rescan=rescan), show, failed)
+
+    def connect_printer(self, host, remember):
+        if self.busy or self.closing:
+            self.send("connectionError", "Wait for the current operation to finish.")
+            return
+        if host:
+            host = network.validate_host(host)
+        if remember and not host:
+            network.remember("")
+        self.host = host
+        self.options["host"] = host
+        self.device = None
+        self.send("connection", host)
+        self.refresh(remember=remember and bool(host))
+
+    def read_status(self):
+        return network.status(self.host) if self.host else self.usb_status()
+
+    def refresh(self, *, remember=False):
         if self.busy or self.closing:
             return
         self.set_busy(True)
@@ -157,9 +192,22 @@ class Studio:
         def show(device):
             self.device = device
             self.send("device", self.device_info())
+            if remember:
+                try:
+                    network.remember(self.host)
+                except OSError as exc:
+                    self.send("message", f"Connected but could not save this printer. {exc}")
             self.set_busy(False)
 
-        self.background(self.read_status, show, self.device_error)
+        def failed(error):
+            if remember:
+                self.device_error(
+                    f"{error} Connection not saved. The previous default still applies."
+                )
+            else:
+                self.device_error(error)
+
+        self.background(self.read_status, show, failed)
 
     def device_info(self):
         return {**self.device, "high_res_capable": supports_high_res(self.device)}
@@ -202,17 +250,23 @@ class Studio:
                     job.stream.close()
                     self.set_busy(False)
 
-            self.ask(title, job.details(device), "Print", chosen)
+            details = job.details(device)
+            if self.host:
+                details += f"\nWi-Fi · {device['address']}"
+            self.ask(title, details, "Print", chosen)
 
         self.background(lambda: prepare_job(entries, device["width"], high_res), confirm, failed)
 
     def deliver(self, job, device, queued):
+        send = partial(network.spool, device["address"]) if self.host else self.usb_submit
+
         def submit():
             with job.stream:
-                return submit_confirmed(job, device, self.read_status, self.submit)
+                return submit_confirmed(job, device, self.read_status, send)
 
         def submitted(receipt):
-            self.send("queueSubmitted" if queued else "message", f"Submitted to CUPS. {receipt}")
+            message = receipt if self.host else f"Submitted to CUPS. {receipt}"
+            self.send("queueSubmitted" if queued else "message", message)
             self.set_busy(False)
 
         def unavailable(error):
@@ -246,6 +300,12 @@ class Studio:
                 self.refresh()
             elif op == "refresh":
                 self.refresh()
+            elif op == "discover":
+                self.find_printers(req["id"], req["rescan"])
+            elif op == "openWifi" and self.wifi_panel:
+                self.wifi_panel.launch([], self.window.get_display().get_app_launch_context())
+            elif op == "connect":
+                self.connect_printer(req["host"], req["remember"])
             elif op == "store":
                 self.library.save(req["data"])
                 if req.get("notify"):
@@ -263,7 +323,9 @@ class Studio:
         except (ValueError, OSError, KeyError, IndexError, TypeError, GLib.Error) as exc:
             if op in ("print", "printQueue"):
                 self.set_busy(False)
-            if op == "render":
+            if op in ("connect", "openWifi"):
+                self.send("connectionError", str(exc))
+            elif op == "render":
                 self.send("preview", {"id": req["id"], "error": str(exc)})
             else:
                 self.send("message", str(exc))
@@ -295,16 +357,33 @@ class Studio:
             self.send("message", str(exc))
 
 
-def editor(initial="", width=None, length=0, copies=1):
-    app = Gtk.Application(application_id="local.ptouch.Labels")
+def editor(initial="", width=None, length=0, copies=1, *, host=""):
+    app = Gtk.Application(
+        application_id="local.ptouch.Labels", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE
+    )
 
-    def activate(app):
+    def launch(app, command):
+        # GTK forwards later launches to the existing editor. Don't silently
+        # reuse a different printer or run two windows writing the same draft.
+        target = command.get_arguments()[1]
         if app.get_active_window():
             app.get_active_window().present()
+            if target != app.studio.host:
+                app.studio.send("message", "Choose the printer connection next to Refresh.")
+                command.printerr_literal("Another printer is selected in the open editor.\n")
+                return 1
         else:
             app.studio = Studio(
-                app, {"text": initial, "width": width, "length": length, "copies": copies}
+                app,
+                {
+                    "text": initial,
+                    "width": width,
+                    "length": length,
+                    "copies": copies,
+                    "host": target,
+                },
             )
+        return 0
 
-    app.connect("activate", activate)
-    app.run([])
+    app.connect("command-line", launch)
+    return app.run(["ptouch", host])

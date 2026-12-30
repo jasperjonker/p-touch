@@ -260,9 +260,64 @@ header,
 #devicebar {
   background: var(--surface);
   padding-block: 9px;
+  flex-wrap: wrap;
 }
 .connection {
-  min-width: 0;
+  flex-basis: 250px;
+  min-width: 180px;
+}
+#connectionHost {
+  max-width: min(14ch, 24vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#connectionForm .field,
+#connectionForm .check,
+#searchHeader {
+  margin-top: 14px;
+}
+#wifiHint,
+#searchStatus {
+  margin-top: 5px;
+}
+#printerResults {
+  max-height: 18vh;
+  overflow-y: auto;
+}
+#printerResults button {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 6px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#printerResults button:focus-visible {
+  outline-offset: -3px;
+}
+#printerResults small {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+#nearbyPrinters {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+#nearbyNames {
+  list-style: none;
+  max-height: 10vh;
+  overflow-y: auto;
+  margin-block: 4px;
+  padding: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#connectionError {
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 #dot {
   width: 9px;
@@ -803,14 +858,12 @@ dialog::backdrop {
   #stage {
     padding-inline: 30px;
   }
-  #devicebar,
   header,
   .fileTools {
     flex-wrap: wrap;
   }
   #devicebar .connection {
     flex: 1;
-    min-width: 180px;
   }
   header .fileTools svg,
   #addQueue svg {

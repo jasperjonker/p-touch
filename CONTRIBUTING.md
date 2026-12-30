@@ -59,10 +59,10 @@ Use the [Actions tab](https://github.com/jasperjonker/p-touch/actions/workflows/
 | --- | --- |
 | Commands and launchers | `cli.py` and `__main__.py` |
 | Layout and rendering | `design.py`, `artwork.py`, `fonts.py`, `templates.py` and `numbering.py` |
-| Tape geometry, job preparation and printing | `media.py`, `jobs.py`, `raster.py` and `printer.py` |
+| Tape geometry, discovery and printing | `media.py`, `jobs.py`, `raster.py`, `printer.py`, `discovery.py` and `network.py` |
 | Desktop window, preview and storage | `studio.py`, `preview.py` and `library.py` |
 | Editor interface | `assets/studio.html`, `assets/studio.css` and the scripts in `assets/` |
 
 The editor loads local files in the order defined by `resources.py`. When adding a script, include it in that list and check the installed wheel. The JavaScript files share a classic script scope. `scripts/lint-editor.mjs` checks them together so references between files are visible to ESLint.
 
-Add regression tests in `tests/`. Keep user drafts, serial numbers, device rules and generated desktop shortcuts out of Git. For print changes, check the actual raster data and final feed with a simulated queue before considering a physical test.
+Add regression tests in `tests/`. Keep user drafts, printer addresses, serial numbers, device rules and generated desktop shortcuts out of Git. For print changes, simulate status and submission for USB and Wi-Fi and check the raster data and final feed before considering a physical test.

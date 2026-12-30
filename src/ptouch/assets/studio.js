@@ -3,6 +3,7 @@ function setup() {
   setupSequence();
   setupTemplates();
   setupQueue();
+  setupConnection();
   $("mark").innerHTML = icon("tag");
   for (const key of ["library", "print", "save", "refresh", "undo", "redo", "queue", "export"])
     $(key).insertAdjacentHTML("afterbegin", icon(key));
@@ -111,8 +112,103 @@ function setup() {
   });
 }
 
+function showConnection(host) {
+  $("connectionLabel").textContent = host ? "Wi-Fi" : "USB";
+  $("connectionHost").textContent = host;
+  $("connectionHost").hidden = !host;
+}
+
+// Discovery never changes the active printer or blocks manual entry.
+let searchId = 0;
+function findPrinters(rescan = false) {
+  $("findPrinters").disabled = true;
+  $("printerResults").replaceChildren();
+  $("nearbyPrinters").hidden = true;
+  $("searchStatus").textContent = "Looking for a PT-P950NW…";
+  post("discover", { id: ++searchId, rescan });
+}
+function showPrinters({ id, printers = [], nearby = [], message, canOpenWifi }) {
+  if (
+    id !== searchId ||
+    !$("connectionDialog").open ||
+    $("wifiSettings").hidden ||
+    !$("findPrinters").disabled
+  )
+    return;
+  $("findPrinters").disabled = false;
+  $("searchStatus").textContent = printers.length
+    ? "Choose a printer to fill in its address."
+    : message || "No PT-P950NW found on this network.";
+  for (const { name, host } of printers) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = icon("print");
+    const address = document.createElement("small");
+    address.textContent = host;
+    button.append(name, address);
+    button.onclick = () => {
+      $("printerHost").value = host;
+      $("connectionError").textContent = "";
+      $("applyConnection").focus();
+    };
+    $("printerResults").append(button);
+  }
+  $("nearbyPrinters").hidden = !nearby.length;
+  $("openWifi").hidden = !canOpenWifi;
+  $("nearbyNames").replaceChildren(
+    ...nearby.map((ssid) => {
+      const item = document.createElement("li");
+      item.textContent = ssid;
+      return item;
+    }),
+  );
+}
+
+function setupConnection() {
+  const dialog = $("connectionDialog");
+  const type = $("connectionType");
+  const input = $("printerHost");
+  const error = $("connectionError");
+  const button = $("connectionButton");
+  button.insertAdjacentHTML("beforeend", icon("down"));
+  $("findPrinters").insertAdjacentHTML("afterbegin", icon("refresh"));
+  $("findPrinters").onclick = () => findPrinters(true);
+  $("openWifi").onclick = () => post("openWifi");
+  function showFields() {
+    $("wifiSettings").hidden = input.disabled = type.value !== "wifi";
+    error.textContent = "";
+    if (type.value === "wifi") findPrinters();
+  }
+  button.onclick = () => {
+    input.value = $("connectionHost").textContent;
+    type.value = input.value ? "wifi" : "usb";
+    $("rememberConnection").checked = false;
+    dialog.showModal();
+    showFields();
+  };
+  type.onchange = showFields;
+  input.oninput = () => (error.textContent = "");
+  $("cancelConnection").onclick = () => dialog.close();
+  dialog.oncancel = (event) => {
+    if (busy) event.preventDefault();
+  };
+  $("connectionForm").onsubmit = (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const host = type.value === "wifi" ? input.value.trim() : "";
+    if (type.value === "wifi" && !host) {
+      error.textContent = "Enter the printer’s IP address or hostname.";
+      input.focus();
+      return;
+    }
+    setBusy(true);
+    post("connect", { host, remember: $("rememberConnection").checked });
+  };
+}
+
 function startEditor(data) {
   const o = data.options;
+  showConnection(o.host || "");
   rooms = data.tape.rooms;
   symbolSizes = data.symbolSizes;
   D = data.tape.dpm;
@@ -135,6 +231,9 @@ function startEditor(data) {
 }
 function setBusy(value) {
   busy = value;
+  $("connectionButton").disabled = busy;
+  $("applyConnection").disabled = busy;
+  $("cancelConnection").disabled = busy;
   $("refresh").disabled = busy;
   $("quality").disabled = busy;
   canPrint();
@@ -153,6 +252,19 @@ function receive(event, data) {
       break;
     case "busy":
       setBusy(data);
+      break;
+    case "printers":
+      showPrinters(data);
+      break;
+    case "connection":
+      showConnection(data);
+      $("connectionDialog").close();
+      $("acknowledge").checked = false;
+      deviceInfo(null, "Checking printer…");
+      break;
+    case "connectionError":
+      $("connectionError").textContent = data;
+      setBusy(false);
       break;
     case "device":
       deviceInfo(data);
