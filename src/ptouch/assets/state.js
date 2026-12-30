@@ -43,15 +43,34 @@ const icon = (name) =>
   '"/></svg>';
 const kinds = {
   text: "Text",
-  barcode: "Barcode",
-  qr: "QR code",
   image: "Image",
+  qr: "QR code",
   line: "Line",
   box: "Box",
 };
+const linearFormats = {
+  code128: "Code 128",
+  code39: "Code 39",
+  code93: "Code 93",
+  itf: "Interleaved 2 of 5 (ITF)",
+  codabar: "Codabar",
+  ean13: "EAN-13",
+  ean8: "EAN-8",
+  upca: "UPC-A",
+};
+const codeFormats = {
+  "QR codes": { qr: "QR code", microqr: "Micro QR", rmqr: "Rectangular QR (rMQR)" },
+  "Data Matrix": {
+    datamatrix: "Data Matrix · square",
+    "datamatrix-rect": "Data Matrix · rectangular",
+    dmre: "Data Matrix · DMRE",
+  },
+  Barcodes: linearFormats,
+  "Other 2D codes": { aztec: "Aztec", pdf417: "PDF417", micropdf417: "MicroPDF417" },
+};
 
-// The native renderer supplies the supported widths and simple label defaults.
-let widths, D, rooms, simple;
+// The native renderer supplies tape geometry, symbol sizes and simple label defaults.
+let widths, D, rooms, simple, symbolSizes;
 const mm = (w) => (w === 4 ? 3.5 : w) + " mm";
 let doc,
   chosen = 0,
@@ -75,8 +94,31 @@ let saved = [],
 const active = () => doc.items[chosen];
 const room = () => (rooms[width] - (doc?.border ? 14 : 0)) / D;
 const r2 = (n) => Math.round(n * 100) / 100;
+function setCodeFormat(item, format) {
+  // Keep the saved design kinds and remember each family's print settings.
+  const h = room();
+  item.format = format;
+  item.version = 0;
+  if (Object.hasOwn(linearFormats, format)) {
+    item.kind = "barcode";
+    item.module ??= 3;
+    item.caption ??= h > 4;
+    item.captionSize ??= 6;
+    item.height ??= Math.floor(h * 9.5) / 10;
+  } else {
+    item.kind = "qr";
+    item.size ??= Math.round(h * 10) / 10;
+    item.ecc ??= "M";
+  }
+}
 function make(kind, value = "BBX-1") {
   const base = { kind, x: 0, y: 0, rotation: 0, vertical: "center", value };
+  if (kind === "qr" || kind === "barcode") {
+    // A standard QR needs at least 21 modules plus two four-module margins.
+    const qr = room() * D < 2 * (21 + 8) ? "microqr" : "qr";
+    setCodeFormat(base, kind === "qr" ? qr : "code128");
+    return base;
+  }
   const h = room();
   return Object.assign(
     base,
@@ -89,14 +131,6 @@ function make(kind, value = "BBX-1") {
         align: "center",
         spacing: 0.3,
       },
-      barcode: {
-        format: "code128",
-        module: 3,
-        caption: h > 4,
-        captionSize: 6,
-        height: Math.floor(h * 9.5) / 10,
-      },
-      qr: { size: Math.floor(h * 10) / 10, ecc: "M" },
       image: { size: 5, threshold: 150 },
       line: { size: 14, height: 2, stroke: 0.25 },
       box: { size: 18, height: Math.floor(h * 9) / 10, stroke: 0.25 },
@@ -178,7 +212,7 @@ function layers() {
     .map((item, index) => {
       const label = ["image", "box", "line"].includes(item.kind)
         ? kinds[item.kind]
-        : displayedValue(item) || kinds[item.kind];
+        : displayedValue(item) || (item.kind === "barcode" ? "Barcode" : kinds[item.kind]);
       return (
         '<button aria-pressed="' +
         (chosen === index) +
